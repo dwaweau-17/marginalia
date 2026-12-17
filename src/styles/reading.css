@@ -1,0 +1,749 @@
+/* ==========================================================================
+   Reading Room — Hero Book, Ribbon, Progress Track, Colorblind-Safe Due Slip
+   ========================================================================== */
+
+.reading-room {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+/* Carousel Stage */
+.reading-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.reading-carousel {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+
+.reading-carousel__nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  z-index: 5;
+  transition: transform 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.reading-carousel__nav:hover {
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+}
+
+.reading-carousel__nav:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+.reading-carousel__nav--prev { left: 0; }
+.reading-carousel__nav--next { right: 0; }
+
+.reading-carousel__dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.reading-carousel__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background-color: var(--border-strong);
+  transition: width 260ms var(--ease-page), background-color 220ms ease;
+}
+
+.reading-carousel__dot[aria-current='true'] {
+  width: 20px;
+  background-color: var(--accent-primary);
+}
+
+.reading-carousel__order-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--card-elevate);
+  margin-left: 4px;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.reading-carousel__order-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Physical Clothbound Book Hero Card */
+.book-hero {
+  position: relative;
+  width: 218px;
+  height: 290px;
+  border-radius: 4px 11px 11px 4px;
+  background-color: var(--card-elevate);
+  box-shadow: var(--shadow-book);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  transition: transform 280ms var(--ease-page), box-shadow 280ms var(--ease-page);
+}
+
+.book-hero::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  right: -4px;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  border-left: none;
+  pointer-events: none;
+}
+
+.book-hero__cover {
+  position: relative;
+  flex: 1;
+  border-radius: 4px 11px 11px 4px;
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 18px 16px 26px;
+}
+
+.book-hero--slate .book-hero__cover { background-color: #2B3B4B; color: #F4F6F8; }
+.book-hero--olive .book-hero__cover { background-color: #36453A; color: #F4F6F4; }
+.book-hero--terracotta .book-hero__cover { background-color: #693A2E; color: #F7F2EE; }
+.book-hero--ochre .book-hero__cover { background-color: #644F2E; color: #F7F4ED; }
+.book-hero--plum .book-hero__cover { background-color: #463344; color: #F5F1F4; }
+.book-hero--charcoal .book-hero__cover { background-color: #282B30; color: #F1F3F6; }
+
+.book-hero__spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 16px;
+  pointer-events: none;
+  background-color: rgba(0, 0, 0, 0.18);
+  border-right: 1px solid rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 3px 0 6px rgba(255, 255, 255, 0.14),
+    1px 0 0 rgba(255, 255, 255, 0.11);
+}
+
+.book-hero__frame {
+  position: absolute;
+  inset: 10px 10px 10px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px 6px 6px 2px;
+  pointer-events: none;
+}
+
+.book-hero__meta {
+  position: relative;
+  z-index: 2;
+  padding-right: 26px;
+}
+
+.book-hero__author {
+  font-family: var(--font-sans);
+  font-size: 0.67rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.82;
+  margin: 0 0 8px;
+}
+
+.book-hero__title {
+  font-family: var(--font-display);
+  font-size: 1.44rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.book-hero__rule {
+  width: 28px;
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.42);
+  margin-top: 12px;
+}
+
+/* Vertical Bookmark Ribbon (Muted Slate-Blue) */
+.book-ribbon {
+  position: absolute;
+  top: -7px;
+  right: 17px;
+  width: 22px;
+  min-height: 44px;
+  max-height: 266px;
+  background-color: var(--accent-primary);
+  z-index: 6;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%);
+  filter: drop-shadow(0 4px 6px rgba(16, 20, 28, 0.34));
+  transition: height 540ms var(--ease-ribbon), background-color 220ms ease;
+  pointer-events: none;
+}
+
+.book-ribbon::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 12px;
+  left: 3px;
+  right: 3px;
+  border-left: 1px dashed rgba(255, 255, 255, 0.36);
+  border-right: 1px dashed rgba(255, 255, 255, 0.36);
+}
+
+.book-ribbon::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.book-hero__footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.book-hero__edit-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.85);
+  background-color: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+  transition: background-color 150ms ease, transform 140ms ease;
+}
+
+.book-hero__edit-btn:hover {
+  background-color: rgba(0, 0, 0, 0.42);
+}
+
+.book-hero__edit-btn:active {
+  transform: scale(0.92);
+}
+
+.provenance-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background-color: var(--card-elevate);
+  color: var(--accent-primary);
+  border: 1.5px solid var(--accent-primary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  font-family: var(--font-sans);
+  font-size: 0.61rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: rotate(-2.5deg);
+  transform-origin: left bottom;
+}
+
+/* Progress & Quartile Marks */
+.progress-block {
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  padding: 13px 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.progress-block__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.progress-block__pages {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.progress-block__pages span {
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+.progress-block__percent {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.progress-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background-color: var(--surface-recessed);
+  box-shadow: var(--shadow-deboss);
+  overflow: hidden;
+}
+
+.progress-track__fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background-color: var(--accent-primary);
+  transition: width 480ms var(--ease-page), background-color 220ms ease;
+}
+
+.progress-track__notches {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.progress-track__notch {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 1.5px;
+  background-color: var(--card-elevate);
+  opacity: 0.8;
+  transform: translateX(-50%);
+}
+
+.progress-track__notch--ahead {
+  background-color: var(--border-strong);
+  opacity: 0.9;
+}
+
+.progress-block__caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+/* 3-Tier Library Due Slip — Colorblind-Safe Visual Weight Hierarchy */
+.due-slip {
+  position: relative;
+  background-color: var(--surface-paper-slip);
+  border: 1px solid var(--border-hairline);
+  border-top: 2px solid var(--due-calm);
+  border-radius: 9px 9px 12px 12px;
+  padding: 13px 15px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+/* Tier 1 (> 5 days): light outline weight */
+.due-slip--blue {
+  --slip-ink: var(--due-calm);
+  --slip-soft: var(--due-calm-soft);
+  border-top-width: 2px;
+  border-top-color: var(--due-calm);
+}
+
+/* Tier 2 (3–5 days): medium tinted weight */
+.due-slip--ochre {
+  --slip-ink: var(--due-soon);
+  --slip-soft: var(--due-soon-soft);
+  border-top-width: 3px;
+  border-top-color: var(--due-soon);
+}
+
+/* Tier 3 (<= 2 days): bold frame + solid filled stamp + "!" cue */
+.due-slip--urgent {
+  --slip-ink: var(--due-urgent);
+  --slip-soft: var(--accent-primary-soft);
+  border: 1.5px solid var(--due-urgent-bg);
+  border-top: 4px solid var(--due-urgent-bg);
+}
+
+.due-slip__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.due-slip__stamp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.due-slip__eyebrow {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+/* Stamp weight shifts cleanly across the 3 tiers */
+.due-slip__date-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  width: fit-content;
+  transition: all 200ms ease;
+}
+
+.due-slip--blue .due-slip__date-stamp {
+  border: 1px solid var(--due-calm);
+  background-color: transparent;
+  color: var(--due-calm);
+}
+
+.due-slip--ochre .due-slip__date-stamp {
+  border: 1.5px solid var(--due-soon);
+  background-color: var(--due-soon-soft);
+  color: var(--ink-primary);
+}
+
+.due-slip--urgent .due-slip__date-stamp {
+  border: 1.5px solid var(--due-urgent-bg);
+  background-color: var(--due-urgent-bg);
+  color: var(--surface-base);
+  font-weight: 700;
+}
+
+.due-slip__pacing {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.due-slip__target {
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink-primary);
+}
+
+.due-slip--urgent .due-slip__sub {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.due-slip__target-unit {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+
+.due-slip__sub {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+.due-slip__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.due-slip__edit-btn {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--accent-primary);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background-color: var(--accent-primary-soft);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 150ms ease;
+}
+
+.due-slip__edit-btn:hover {
+  opacity: 0.86;
+}
+
+.due-slip__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.due-slip__editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.due-slip__date-input {
+  flex: 1;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--card-elevate);
+  color: var(--ink-primary);
+  font-size: 0.84rem;
+}
+
+.due-slip__presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.due-slip__preset-chip {
+  font-size: 0.73rem;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--surface-base);
+  color: var(--ink-secondary);
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.due-slip__preset-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.due-slip__pause-btn {
+  margin-left: auto;
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--card-elevate);
+  color: var(--ink-primary);
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.due-slip__pause-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Unified Last Note card */
+.last-note-card {
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  padding: 11px 14px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.last-note-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.last-note-card__label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.last-note-card__page {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--accent-primary);
+}
+
+.last-note-card__text {
+  font-family: var(--font-script);
+  font-size: 1.22rem;
+  color: var(--ink-primary);
+  margin: 0;
+  line-height: 1.28;
+}
+
+/* 1-Tap Bridge Pill from Reading -> Clubs */
+.club-bridge-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  transition: border-color 160ms ease, transform 140ms ease;
+}
+
+.club-bridge-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.club-bridge-btn:active {
+  transform: scale(0.99);
+}
+
+.club-bridge-btn__left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.club-bridge-btn__name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.club-bridge-btn__meta {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+.club-bridge-btn__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+
+/* Action Buttons — fixed directly beneath the book hero for consistent muscle memory */
+.reading-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.reading-action-btn {
+  height: 48px;
+  border-radius: 11px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: transform 140ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.reading-action-btn:active {
+  transform: scale(0.98);
+}
+
+.reading-action-btn--primary {
+  background-color: var(--accent-primary);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(52, 89, 123, 0.22);
+}
+
+.reading-action-btn--primary:hover {
+  background-color: var(--accent-primary-hover);
+}
+
+.reading-action-btn--secondary {
+  background-color: var(--card-elevate);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.reading-action-btn--secondary:hover {
+  border-color: var(--accent-primary);
+}
+
+.reading-empty {
+  margin: auto 0;
+  padding: 28px 22px;
+  border-radius: 12px;
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.reading-empty__title {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+
+.reading-empty__copy {
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+  margin: 0 0 16px;
+}
