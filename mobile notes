@@ -1,0 +1,12 @@
+12/17/2026
+0% - no bookmark
+swiping leaves ghost trails of the entire page
+one hand phone usage - button placement, add book button unreachable with thumb, think about moving it
+left and right button for switching between active books is a bit high just centered so we can't just move the buttons cleanly
+read-by date for non-library books?
+during add book,the total page shows 387 but should just be removed. hopefully the future autofill from search will mostly remove this burden but the number should be removed for now
+audiobooks currently not addable
+swiping side of screen towards middle which is the standard for going back on android full closes the app but should instead honor androids back command
+close the app while in dark mode then reopen, the logo flashes the light mode logo which now that I think about, I don't know what other apps with light and dark mode do.
+opening the app fresh looks like the swipe motion is triggered and the origin is from the clubs. I don't know what it should be instead but definitely needs something else.
+books tab - notes is in a different category than up next and finished so shouldn't be in the same place as them. we'll have to figure out a better home for them
