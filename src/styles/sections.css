@@ -584,3 +584,101 @@
 .books-reset-btn:hover {
   color: var(--ink-secondary);
 }
+
+/* ==========================================================================
+   Search Room
+   ========================================================================== */
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-box__icon {
+  position: absolute;
+  left: 13px;
+  color: var(--ink-secondary);
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.search-box__input {
+  width: 100%;
+  height: 46px;
+  padding: 0 40px 0 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--card-elevate);
+  color: var(--ink-primary);
+  font-size: 0.95rem;
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms ease;
+}
+
+.search-box__input:focus {
+  border-color: var(--accent-primary);
+  outline: none;
+}
+
+.search-add-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background-color: var(--accent-primary);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(52, 89, 123, 0.22);
+  text-align: left;
+  transition: background-color 150ms ease, transform 140ms ease;
+}
+
+.search-add-card:hover {
+  background-color: var(--accent-primary-hover);
+}
+
+.search-add-card:active {
+  transform: scale(0.99);
+}
+
+.search-add-card__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: block;
+}
+
+.search-add-card__sub {
+  font-size: 0.76rem;
+  opacity: 0.86;
+  display: block;
+  margin-top: 1px;
+}
+
+.search-result-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  transition: border-color 150ms ease;
+}
+
+.search-result-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.search-result-btn__status {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}

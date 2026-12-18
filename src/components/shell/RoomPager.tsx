@@ -6,7 +6,7 @@ import {
 } from 'react';
 import type { RoomId } from '../../types/marginalia';
 
-const ROOM_ORDER: RoomId[] = ['clubs', 'reading', 'books'];
+const ROOM_ORDER: RoomId[] = ['clubs', 'reading', 'books', 'search'];
 
 interface RoomPagerProps {
   activeRoom: RoomId;
@@ -15,6 +15,7 @@ interface RoomPagerProps {
   clubs: ReactNode;
   reading: ReactNode;
   books: ReactNode;
+  search: ReactNode;
 }
 
 export function RoomPager({
@@ -24,6 +25,7 @@ export function RoomPager({
   clubs,
   reading,
   books,
+  search,
 }: RoomPagerProps) {
   const pagerRef = useRef<HTMLDivElement>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -32,7 +34,6 @@ export function RoomPager({
   const prevRoomRef = useRef(activeRoom);
   activeRoomRef.current = activeRoom;
 
-  // Snap instantaneously to Reading (index 1) on initial mount with zero slide-in animation
   useLayoutEffect(() => {
     const el = pagerRef.current;
     if (!el) return;
@@ -44,7 +45,6 @@ export function RoomPager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep pager cleanly aligned without animation if container resizes (e.g. cold PWA viewport settle)
   useEffect(() => {
     const el = pagerRef.current;
     if (!el) return;
@@ -71,7 +71,6 @@ export function RoomPager({
     };
   }, [onScrollProgress]);
 
-  // Animate ONLY when activeRoom actually changes after initial mount
   useEffect(() => {
     if (prevRoomRef.current === activeRoom) {
       return;
@@ -140,7 +139,7 @@ export function RoomPager({
     const progress = el.scrollLeft / width;
     onScrollProgress(progress);
 
-    const nearestIndex = Math.max(0, Math.min(2, Math.round(progress)));
+    const nearestIndex = Math.max(0, Math.min(ROOM_ORDER.length - 1, Math.round(progress)));
     const nearestRoom = ROOM_ORDER[nearestIndex];
     if (nearestRoom !== activeRoomRef.current) {
       prevRoomRef.current = nearestRoom;
@@ -163,6 +162,9 @@ export function RoomPager({
       </section>
       <section className="room-slide" aria-label="Books">
         <div className="room-content">{books}</div>
+      </section>
+      <section className="room-slide" aria-label="Search">
+        <div className="room-content">{search}</div>
       </section>
     </main>
   );

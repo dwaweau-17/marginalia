@@ -76,7 +76,12 @@ export function LibraryDueSlip({
             {isLibrary ? 'Due date' : 'Read by'}
           </span>
           <span className="due-slip__date-stamp tabular-nums" data-testid="due-date-stamp">
-            {isLibrary && pacing.dueTier === 'urgent' && <span aria-hidden="true">!</span>}
+            {isLibrary && pacing.dueTier === 'urgent' && (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            )}
             <span>{pacing.dueStampText}</span>
           </span>
         </div>

@@ -26,6 +26,30 @@
   padding: 6px 0 2px;
 }
 
+/* Subtle stacked book edge peeks behind active book when multiple books are active */
+.reading-carousel__peek {
+  position: absolute;
+  top: 20px;
+  bottom: 16px;
+  width: 24px;
+  border-radius: 6px;
+  background-color: var(--surface-recessed);
+  border: 1px solid var(--border-hairline);
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.reading-carousel__peek--left {
+  left: calc(50% - 124px);
+  transform: rotate(-2.4deg);
+}
+
+.reading-carousel__peek--right {
+  right: calc(50% - 124px);
+  transform: rotate(2.4deg);
+}
+
 .reading-switcher-bar {
   display: flex;
   align-items: center;
@@ -100,6 +124,7 @@
 /* Physical Clothbound Book Hero Card */
 .book-hero {
   position: relative;
+  z-index: 3;
   width: 218px;
   height: 290px;
   border-radius: 4px 11px 11px 4px;
@@ -110,7 +135,38 @@
   overflow: visible;
   touch-action: pan-y;
   user-select: none;
+  will-change: transform, opacity;
   transition: transform 240ms var(--ease-page), box-shadow 240ms var(--ease-page);
+}
+
+.book-hero--enter-next {
+  animation: bookSlideInNext 280ms var(--ease-page) both;
+}
+
+.book-hero--enter-prev {
+  animation: bookSlideInPrev 280ms var(--ease-page) both;
+}
+
+@keyframes bookSlideInNext {
+  from {
+    opacity: 0.45;
+    transform: translate3d(56px, 0, 0) scale(0.95) rotate(2.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes bookSlideInPrev {
+  from {
+    opacity: 0.45;
+    transform: translate3d(-56px, 0, 0) scale(0.95) rotate(-2.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
 }
 
 .book-hero::after {
@@ -538,14 +594,29 @@
 }
 
 .due-slip__date-input {
-  flex: 1;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 8px;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-radius: 10px;
   border: 1px solid var(--border-strong);
-  background-color: var(--card-elevate);
+  background-color: var(--surface-base);
   color: var(--ink-primary);
-  font-size: 0.84rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  transition: border-color 160ms ease;
+}
+
+.due-slip__editor-row .due-slip__date-input {
+  flex: 1;
+  height: 40px;
+  min-height: 40px;
+}
+
+.due-slip__date-input:focus {
+  border-color: var(--accent-primary);
+  outline: none;
 }
 
 .due-slip__presets {

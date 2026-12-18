@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Book, Club, ClubNote, MarginPin } from '../../types/marginalia';
 import { computePacing, formatDuration, isAudioBook } from '../../utils/pacing';
 import { BookHeroCard } from './BookHeroCard';
@@ -37,6 +38,8 @@ export function ReadingRoom({
   onOpenPinPage,
   onOpenAddBook,
 }: ReadingRoomProps) {
+  const [enterDirection, setEnterDirection] = useState<'next' | 'prev' | null>(null);
+
   if (!activeBook) {
     return (
       <div className="reading-room">
@@ -75,24 +78,41 @@ export function ReadingRoom({
 
   const goPrev = () => {
     if (readingBooks.length < 2) return;
+    setEnterDirection('prev');
     const prevIdx = (activeIndex - 1 + readingBooks.length) % readingBooks.length;
     onSelectBook(readingBooks[prevIdx].id);
   };
 
   const goNext = () => {
     if (readingBooks.length < 2) return;
+    setEnterDirection('next');
     const nextIdx = (activeIndex + 1) % readingBooks.length;
     onSelectBook(readingBooks[nextIdx].id);
+  };
+
+  const selectDirect = (bookId: string, idx: number) => {
+    if (idx === activeIndex) return;
+    setEnterDirection(idx > activeIndex ? 'next' : 'prev');
+    onSelectBook(bookId);
   };
 
   return (
     <div className="reading-room">
       <div className="reading-stage">
         <div className="reading-carousel">
+          {readingBooks.length > 1 && (
+            <>
+              <span className="reading-carousel__peek reading-carousel__peek--left" aria-hidden="true" />
+              <span className="reading-carousel__peek reading-carousel__peek--right" aria-hidden="true" />
+            </>
+          )}
+
           <BookHeroCard
+            key={activeBook.id}
             book={activeBook}
             percent={pacing.percent}
             canSwipe={readingBooks.length > 1}
+            enterDirection={enterDirection}
             onSwipePrev={goPrev}
             onSwipeNext={goNext}
             onEdit={onOpenEditBook}
@@ -113,14 +133,14 @@ export function ReadingRoom({
             </button>
 
             <div className="reading-carousel__dots">
-              {readingBooks.map((book) => (
+              {readingBooks.map((book, idx) => (
                 <button
                   key={book.id}
                   type="button"
                   className="reading-carousel__dot"
                   aria-label={`Select ${book.title}`}
                   aria-current={book.id === activeBook.id ? 'true' : undefined}
-                  onClick={() => onSelectBook(book.id)}
+                  onClick={() => selectDirect(book.id, idx)}
                 />
               ))}
               <button

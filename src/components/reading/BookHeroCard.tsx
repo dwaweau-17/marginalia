@@ -6,6 +6,7 @@ interface BookHeroCardProps {
   book: Book;
   percent: number;
   canSwipe: boolean;
+  enterDirection: 'next' | 'prev' | null;
   onSwipePrev: () => void;
   onSwipeNext: () => void;
   onEdit: () => void;
@@ -15,6 +16,7 @@ export function BookHeroCard({
   book,
   percent,
   canSwipe,
+  enterDirection,
   onSwipePrev,
   onSwipeNext,
   onEdit,
@@ -43,14 +45,13 @@ export function BookHeroCard({
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
 
-    if (!start.locked && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+    if (!start.locked && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) {
       start.locked = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
     }
 
     if (start.locked === 'x') {
-      // Claim horizontal swipe on the book cover so the outer room pager doesn't scroll
       e.stopPropagation();
-      const clamped = Math.max(-64, Math.min(64, dx * 0.65));
+      const clamped = Math.max(-105, Math.min(105, dx * 0.88));
       setDragOffsetX(clamped);
     }
   };
@@ -60,9 +61,9 @@ export function BookHeroCard({
     if (!start) return;
     if (start.locked === 'x') {
       e.stopPropagation();
-      if (dragOffsetX <= -28) {
+      if (dragOffsetX <= -36) {
         onSwipeNext();
-      } else if (dragOffsetX >= 28) {
+      } else if (dragOffsetX >= 36) {
         onSwipePrev();
       }
     }
@@ -70,13 +71,22 @@ export function BookHeroCard({
     setDragOffsetX(0);
   };
 
+  const enterClass =
+    enterDirection === 'next'
+      ? 'book-hero--enter-next'
+      : enterDirection === 'prev'
+        ? 'book-hero--enter-prev'
+        : '';
+
+  const dragScale = 1 - Math.min(0.045, Math.abs(dragOffsetX) / 2200);
+
   return (
     <article
-      className={`book-hero book-hero--${book.coverTone}`}
+      className={`book-hero book-hero--${book.coverTone} ${enterClass}`}
       style={
         dragOffsetX !== 0
           ? {
-              transform: `translate3d(${dragOffsetX}px, 0, 0) rotate(${dragOffsetX * 0.04}deg)`,
+              transform: `translate3d(${dragOffsetX}px, 0, 0) scale(${dragScale}) rotate(${dragOffsetX * 0.055}deg)`,
               transition: 'none',
             }
           : undefined

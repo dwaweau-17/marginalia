@@ -107,30 +107,7 @@ select:focus-visible {
 .top-header__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.header-add-btn {
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--accent-primary);
-  background-color: var(--accent-primary-soft);
-  border: 1px solid transparent;
-  transition: border-color 150ms ease, background-color 150ms ease, transform 140ms ease;
-}
-
-.header-add-btn:hover {
-  border-color: var(--accent-primary);
-}
-
-.header-add-btn:active {
-  transform: scale(0.96);
+  gap: 6px;
 }
 
 .icon-btn {
@@ -200,14 +177,14 @@ select:focus-visible {
   flex-direction: column;
 }
 
-/* Bottom Bar */
+/* Bottom Bar (4 tabs: Clubs · Reading · Books · Search) */
 .bottom-bar {
   position: relative;
   height: calc(var(--bottom-bar-height) + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background-color: var(--card-elevate);
   border-top: 1px solid var(--border-hairline);
   z-index: 20;
@@ -223,7 +200,7 @@ select:focus-visible {
 }
 
 .bottom-bar__indicator {
-  width: calc(100% / 3);
+  width: 25%;
   height: 100%;
   display: flex;
   justify-content: center;

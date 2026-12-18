@@ -4,20 +4,19 @@ interface TopHeaderProps {
   activeRoom: RoomId;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onOpenAddBook?: () => void;
 }
 
 const ROOM_TITLES: Record<RoomId, string> = {
   clubs: 'Clubs',
   reading: 'Reading',
   books: 'Books',
+  search: 'Search',
 };
 
 export function TopHeader({
   activeRoom,
   theme,
   onToggleTheme,
-  onOpenAddBook,
 }: TopHeaderProps) {
   return (
     <header className="top-header">
@@ -26,20 +25,6 @@ export function TopHeader({
       </div>
 
       <div className="top-header__actions">
-        {onOpenAddBook && (
-          <button
-            type="button"
-            className="header-add-btn"
-            onClick={onOpenAddBook}
-            aria-label="Add a book"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span>Book</span>
-          </button>
-        )}
-
         <button
           type="button"
           className="icon-btn"

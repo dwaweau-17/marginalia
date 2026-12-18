@@ -6,6 +6,7 @@ import { ClearableInput } from './ClearableField';
 
 interface AddBookTrayProps {
   isOpen: boolean;
+  initialTitle?: string;
   onClose: () => void;
   onSave: (payload: {
     title: string;
@@ -28,7 +29,12 @@ const PAGE_PROVENANCES: Provenance[] = [
 
 const AUDIO_PROVENANCES: Provenance[] = ['Library Loan', 'Audiobook'];
 
-export function AddBookTray({ isOpen, onClose, onSave }: AddBookTrayProps) {
+export function AddBookTray({
+  isOpen,
+  initialTitle = '',
+  onClose,
+  onSave,
+}: AddBookTrayProps) {
   const [format, setFormat] = useState<BookFormat>('pages');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -50,7 +56,7 @@ export function AddBookTray({ isOpen, onClose, onSave }: AddBookTrayProps) {
   useEffect(() => {
     if (isOpen) {
       setFormat('pages');
-      setTitle('');
+      setTitle(initialTitle);
       setAuthor('');
       setTotalPagesStr('');
       setCurrentPageStr('');
@@ -62,7 +68,7 @@ export function AddBookTray({ isOpen, onClose, onSave }: AddBookTrayProps) {
       setDueDate(addDaysFromToday(14));
       setTargetDate('');
     }
-  }, [isOpen]);
+  }, [isOpen, initialTitle]);
 
   const handleFormatChange = (nextFormat: BookFormat) => {
     setFormat(nextFormat);

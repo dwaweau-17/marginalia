@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark';
 
-export type RoomId = 'clubs' | 'reading' | 'books';
+export type RoomId = 'clubs' | 'reading' | 'books' | 'search';
 
 export type BookFormat = 'pages' | 'audio';
 

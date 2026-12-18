@@ -10,6 +10,7 @@ const ROOMS: { id: RoomId; label: string }[] = [
   { id: 'clubs', label: 'Clubs' },
   { id: 'reading', label: 'Reading' },
   { id: 'books', label: 'Books' },
+  { id: 'search', label: 'Search' },
 ];
 
 export function BottomBar({
@@ -17,7 +18,7 @@ export function BottomBar({
   scrollProgress,
   onSelectRoom,
 }: BottomBarProps) {
-  const clampedProgress = Math.max(0, Math.min(2, scrollProgress));
+  const clampedProgress = Math.max(0, Math.min(ROOMS.length - 1, scrollProgress));
 
   return (
     <nav className="bottom-bar" role="tablist" aria-label="Main navigation">
@@ -42,7 +43,6 @@ export function BottomBar({
             onClick={() => onSelectRoom(room.id)}
           >
             {room.id === 'clubs' && (
-              /* Reading group / circle icon */
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="9" cy="8.5" r="3" />
                 <path d="M3.5 19c.6-3.1 2.7-4.8 5.5-4.8s4.9 1.7 5.5 4.8" />
@@ -51,7 +51,6 @@ export function BottomBar({
               </svg>
             )}
             {room.id === 'reading' && (
-              /* Open book with bookmark ribbon */
               <svg width="22" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M2.5 5.5c3.2 0 6.5.6 9.5 2.3 3-1.7 6.3-2.3 9.5-2.3v13c-3.2 0-6.5.6-9.5 2.2-3-1.6-6.3-2.2-9.5-2.2v-13Z" />
                 <line x1="12" y1="7.8" x2="12" y2="20.7" />
@@ -63,13 +62,18 @@ export function BottomBar({
               </svg>
             )}
             {room.id === 'books' && (
-              /* Book spines */
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="4" y="4.5" width="4" height="15" rx="0.8" />
                 <line x1="4" y1="8" x2="8" y2="8" />
                 <rect x="9.5" y="3.5" width="4.5" height="16" rx="0.8" />
                 <line x1="9.5" y1="15.5" x2="14" y2="15.5" />
                 <path d="M15.8 5.2l3.8-.7 2.1 14.3-3.8.7z" />
+              </svg>
+            )}
+            {room.id === 'search' && (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.9-3.9" />
               </svg>
             )}
             <span className="bottom-bar__label">{room.label}</span>

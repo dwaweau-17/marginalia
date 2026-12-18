@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { RoomId } from './types/marginalia';
+import type { Book, RoomId } from './types/marginalia';
 import { useMarginaliaStore } from './hooks/useMarginaliaStore';
 import { parseBackupState } from './utils/storage';
 import { formatDuration, isAudioBook, toLocalDateISO } from './utils/pacing';
@@ -9,6 +9,7 @@ import { BottomBar } from './components/shell/BottomBar';
 import { ClubsRoom } from './components/clubs/ClubsRoom';
 import { ReadingRoom } from './components/reading/ReadingRoom';
 import { BooksRoom } from './components/books/BooksRoom';
+import { SearchRoom } from './components/search/SearchRoom';
 import { LogSessionTray } from './components/trays/LogSessionTray';
 import { PinPageTray } from './components/trays/PinPageTray';
 import { AddBookTray } from './components/trays/AddBookTray';
@@ -52,10 +53,10 @@ export default function App() {
   const [activeRoom, setActiveRoom] = useState<RoomId>('reading');
   const [scrollProgress, setScrollProgress] = useState<number>(1);
   const [activeTray, setActiveTray] = useState<ActiveTray>('none');
+  const [addBookInitialTitle, setAddBookInitialTitle] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Android / browser Back gesture history integration so edge-back closes trays & steps back to Reading
   const activeTrayRef = useRef<ActiveTray>('none');
   const activeRoomRef = useRef<RoomId>('reading');
   const trayHistoryPushedRef = useRef(false);
@@ -74,6 +75,14 @@ export default function App() {
     setActiveTray(tray);
   }, []);
 
+  const openAddBookTray = useCallback(
+    (prefillTitle?: string) => {
+      setAddBookInitialTitle(prefillTitle ?? '');
+      openTray('add-book');
+    },
+    [openTray]
+  );
+
   const closeTray = useCallback(() => {
     setActiveTray('none');
     if (trayHistoryPushedRef.current) {
@@ -88,7 +97,11 @@ export default function App() {
     if (nextRoom !== 'reading' && !roomHistoryPushedRef.current) {
       window.history.pushState({ marginalia: 'room', room: nextRoom }, '');
       roomHistoryPushedRef.current = true;
-    } else if (nextRoom === 'reading' && roomHistoryPushedRef.current && !trayHistoryPushedRef.current) {
+    } else if (
+      nextRoom === 'reading' &&
+      roomHistoryPushedRef.current &&
+      !trayHistoryPushedRef.current
+    ) {
       roomHistoryPushedRef.current = false;
       ignoreNextPopRef.current = true;
       window.history.back();
@@ -101,13 +114,11 @@ export default function App() {
         ignoreNextPopRef.current = false;
         return;
       }
-      // First priority: Android back dismisses an open tray
       if (activeTrayRef.current !== 'none') {
         trayHistoryPushedRef.current = false;
         setActiveTray('none');
         return;
       }
-      // Second priority: Android back returns from Clubs/Books to Reading
       if (activeRoomRef.current !== 'reading') {
         roomHistoryPushedRef.current = false;
         setActiveRoom('reading');
@@ -139,6 +150,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
+    document.documentElement.style.backgroundColor =
+      state.theme === 'light' ? '#F3F5F7' : '#16181C';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute(
@@ -148,6 +161,26 @@ export default function App() {
     }
   }, [state.theme]);
 
+  const handleOpenFromSearch = useCallback(
+    (book: Book) => {
+      if (book.status === 'reading') {
+        selectBook(book.id);
+        navigateRoom('reading');
+      } else if (book.status === 'paused' || book.status === 'tbr') {
+        startOrResumeBook(book.id);
+        navigateRoom('reading');
+        showToast(
+          book.status === 'paused'
+            ? `Resumed “${book.title}”`
+            : `Started “${book.title}”`
+        );
+      } else {
+        navigateRoom('books');
+      }
+    },
+    [selectBook, startOrResumeBook, navigateRoom, showToast]
+  );
+
   return (
     <div className="app-viewport">
       <div className="app-shell">
@@ -155,7 +188,6 @@ export default function App() {
           activeRoom={activeRoom}
           theme={state.theme}
           onToggleTheme={toggleTheme}
-          onOpenAddBook={() => openTray('add-book')}
         />
 
         <RoomPager
@@ -203,7 +235,7 @@ export default function App() {
               onOpenClubs={() => navigateRoom('clubs')}
               onOpenLogSession={() => openTray('log')}
               onOpenPinPage={() => openTray('pin')}
-              onOpenAddBook={() => openTray('add-book')}
+              onOpenAddBook={() => openAddBookTray()}
             />
           }
           books={
@@ -259,6 +291,14 @@ export default function App() {
               }}
             />
           }
+          search={
+            <SearchRoom
+              books={state.books}
+              pins={state.pins}
+              onOpenBook={handleOpenFromSearch}
+              onAddBook={openAddBookTray}
+            />
+          }
         />
 
         <BottomBar
@@ -299,6 +339,7 @@ export default function App() {
 
         <AddBookTray
           isOpen={activeTray === 'add-book'}
+          initialTitle={addBookInitialTitle}
           onClose={closeTray}
           onSave={(payload) => {
             addBook(payload);
