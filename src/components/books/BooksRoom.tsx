@@ -1,6 +1,11 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Book, MarginPin } from '../../types/marginalia';
-import { computePacing, formatShortDate } from '../../utils/pacing';
+import {
+  computePacing,
+  formatDuration,
+  formatShortDate,
+  isAudioBook,
+} from '../../utils/pacing';
 
 interface BooksRoomProps {
   ownerName: string;
@@ -174,6 +179,7 @@ export function BooksRoom({
           ) : (
             sortedPins.map((pin) => {
               const book = bookMap.get(pin.bookId);
+              const audio = book ? isAudioBook(book) : false;
               return (
                 <article key={pin.id} className="ledger-entry">
                   <div className="ledger-entry__top">
@@ -182,7 +188,8 @@ export function BooksRoom({
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span className="anchor-badge tabular-nums">
-                        {pin.percent}% · p. {pin.page}
+                        {pin.percent}% ·{' '}
+                        {audio ? formatDuration(pin.page) : `p. ${pin.page}`}
                       </span>
                       <span className="ledger-entry__date tabular-nums">
                         {formatShortDate(pin.pinnedAt)}
@@ -209,16 +216,22 @@ export function BooksRoom({
           ) : (
             upNextBooks.map((book) => {
               const isPaused = book.status === 'paused';
+              const audio = isAudioBook(book);
               const { percent } = computePacing(book);
+              const progressMeta = isPaused
+                ? audio
+                  ? `${formatDuration(book.currentPage)} of ${formatDuration(book.totalPages)}`
+                  : `Page ${book.currentPage} of ${book.totalPages}`
+                : audio
+                  ? formatDuration(book.totalPages)
+                  : `${book.totalPages} pp`;
+
               return (
                 <article key={book.id} className="tbr-item">
                   <div className="tbr-item__info">
                     <h3 className="tbr-item__title">{book.title}</h3>
                     <p className="tbr-item__meta tabular-nums">
-                      {book.author} ·{' '}
-                      {isPaused
-                        ? `Page ${book.currentPage} of ${book.totalPages}`
-                        : `${book.totalPages} pp`}
+                      {book.author} · {progressMeta}
                     </p>
                     <div className="tbr-item__badges">
                       {isPaused && (
@@ -226,7 +239,11 @@ export function BooksRoom({
                           Paused · {percent}%
                         </span>
                       )}
-                      <span className="copy-badge">{book.provenance}</span>
+                      <span className="copy-badge">
+                        {audio && book.provenance === 'Library Loan'
+                          ? 'Library · Audio'
+                          : book.provenance}
+                      </span>
                     </div>
                   </div>
                   <button
@@ -250,25 +267,33 @@ export function BooksRoom({
               <p className="club-card__book">No finished books yet.</p>
             </div>
           ) : (
-            sortedFinished.map((book) => (
-              <article key={book.id} className="ledger-entry">
-                <div className="ledger-entry__top">
-                  <span className="copy-badge">{book.provenance}</span>
-                  <span className="ledger-entry__date tabular-nums">
-                    {formatShortDate(book.finishedAt ?? book.startedAt)}
-                  </span>
-                </div>
-                <h3 className="ledger-entry__title">{book.title}</h3>
-                <p className="ledger-entry__meta tabular-nums">
-                  {book.author} · {book.totalPages} pp
-                </p>
-                {book.finalImpression && (
-                  <p className="ledger-entry__impression">
-                    “{book.finalImpression}”
+            sortedFinished.map((book) => {
+              const audio = isAudioBook(book);
+              return (
+                <article key={book.id} className="ledger-entry">
+                  <div className="ledger-entry__top">
+                    <span className="copy-badge">
+                      {audio && book.provenance === 'Library Loan'
+                        ? 'Library · Audio'
+                        : book.provenance}
+                    </span>
+                    <span className="ledger-entry__date tabular-nums">
+                      {formatShortDate(book.finishedAt ?? book.startedAt)}
+                    </span>
+                  </div>
+                  <h3 className="ledger-entry__title">{book.title}</h3>
+                  <p className="ledger-entry__meta tabular-nums">
+                    {book.author} ·{' '}
+                    {audio ? formatDuration(book.totalPages) : `${book.totalPages} pp`}
                   </p>
-                )}
-              </article>
-            ))
+                  {book.finalImpression && (
+                    <p className="ledger-entry__impression">
+                      “{book.finalImpression}”
+                    </p>
+                  )}
+                </article>
+              );
+            })
           )}
         </section>
       )}

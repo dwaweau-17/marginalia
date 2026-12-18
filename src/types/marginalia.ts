@@ -2,11 +2,14 @@ export type ThemeMode = 'light' | 'dark';
 
 export type RoomId = 'clubs' | 'reading' | 'books';
 
+export type BookFormat = 'pages' | 'audio';
+
 export type Provenance =
   | 'Library Loan'
   | 'Hardcover'
   | 'Paperback'
-  | 'E-Reader';
+  | 'E-Reader'
+  | 'Audiobook';
 
 export type BookStatus = 'reading' | 'paused' | 'tbr' | 'finished';
 
@@ -16,12 +19,18 @@ export interface Book {
   id: string;
   title: string;
   author: string;
+  /** 'pages' (default) or 'audio' (totalPages/currentPage store total/current minutes) */
+  format?: BookFormat;
+  /** Total pages (when format='pages') or total minutes (when format='audio') */
   totalPages: number;
+  /** Current page (when format='pages') or current minutes (when format='audio') */
   currentPage: number;
   provenance: Provenance;
   status: BookStatus;
-  /** Local calendar date YYYY-MM-DD for library loan due slips */
+  /** Local calendar date YYYY-MM-DD for Library Loan due slips */
   dueDate?: string;
+  /** Optional local calendar date YYYY-MM-DD "Read by" target for non-library books */
+  targetDate?: string;
   coverTone: CoverTone;
   startedAt: string;
   pausedAt?: string;
@@ -41,6 +50,7 @@ export interface ReadingSession {
 export interface MarginPin {
   id: string;
   bookId: string;
+  /** Page number for print/e-book, or timestamp in minutes for audiobook */
   page: number;
   percent: number;
   text: string;

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Book } from '../../types/marginalia';
+import { formatDuration, isAudioBook, splitMinutes } from '../../utils/pacing';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
@@ -23,12 +24,16 @@ export function LogSessionTray({
   onSave,
 }: LogSessionTrayProps) {
   const [toStr, setToStr] = useState('');
+  const [hrsStr, setHrsStr] = useState('');
+  const [minsStr, setMinsStr] = useState('');
   const [noteKind, setNoteKind] = useState<'note' | 'quote'>('note');
   const [noteText, setNoteText] = useState('');
 
   useEffect(() => {
     if (isOpen && book) {
       setToStr('');
+      setHrsStr('');
+      setMinsStr('');
       setNoteKind('note');
       setNoteText('');
     }
@@ -36,12 +41,31 @@ export function LogSessionTray({
 
   if (!book) return null;
 
-  const parsedTo = toStr === '' ? NaN : Number(toStr);
-  const isValid =
-    !Number.isNaN(parsedTo) && parsedTo >= 0 && parsedTo <= book.totalPages;
+  const audio = isAudioBook(book);
 
-  const applyQuickDelta = (delta: number) => {
+  const parsedTarget = audio
+    ? hrsStr === '' && minsStr === ''
+      ? NaN
+      : (hrsStr === '' ? 0 : Number(hrsStr)) * 60 +
+        (minsStr === '' ? 0 : Number(minsStr))
+    : toStr === ''
+      ? NaN
+      : Number(toStr);
+
+  const isValid =
+    !Number.isNaN(parsedTarget) &&
+    parsedTarget >= 0 &&
+    parsedTarget <= book.totalPages;
+
+  const applyQuickPageDelta = (delta: number) => {
     setToStr(String(Math.min(book.totalPages, book.currentPage + delta)));
+  };
+
+  const applyQuickAudioTarget = (nextMinutes: number) => {
+    const clamped = Math.min(book.totalPages, Math.max(0, nextMinutes));
+    const { hours, minutes } = splitMinutes(clamped);
+    setHrsStr(String(hours));
+    setMinsStr(String(minutes));
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -49,7 +73,7 @@ export function LogSessionTray({
     if (!isValid) return;
     onSave({
       bookId: book.id,
-      toPage: parsedTo,
+      toPage: parsedTarget,
       noteText: noteText.trim() || undefined,
       noteKind,
     });
@@ -64,52 +88,120 @@ export function LogSessionTray({
       onClose={onClose}
     >
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        <ClearableInput
-          id="log-to-page"
-          label="To page"
-          hint={`Now on p. ${book.currentPage} of ${book.totalPages}`}
-          value={toStr}
-          onChange={setToStr}
-          placeholder={`Page number (up to ${book.totalPages})`}
-          numeric
-          focusTrigger={isOpen}
-        />
+        {audio ? (
+          <>
+            <div className="field-group">
+              <div className="field-label-row">
+                <span className="field-label">Stopped at</span>
+                <span className="field-hint tabular-nums">
+                  Now at {formatDuration(book.currentPage)} of {formatDuration(book.totalPages)}
+                </span>
+              </div>
+              <div className="tray-grid-2">
+                <ClearableInput
+                  id="log-audio-hrs"
+                  label="Hours"
+                  value={hrsStr}
+                  onChange={setHrsStr}
+                  numeric
+                  focusTrigger={isOpen}
+                />
+                <ClearableInput
+                  id="log-audio-mins"
+                  label="Minutes"
+                  value={minsStr}
+                  onChange={setMinsStr}
+                  numeric
+                />
+              </div>
+            </div>
 
-        <div className="tray-chips" aria-label="Quick page jumps">
-          <button
-            type="button"
-            className="tray-chip tabular-nums"
-            onClick={() => applyQuickDelta(10)}
-          >
-            +10
-          </button>
-          <button
-            type="button"
-            className="tray-chip tabular-nums"
-            onClick={() => applyQuickDelta(25)}
-          >
-            +25
-          </button>
-          <button
-            type="button"
-            className="tray-chip tabular-nums"
-            onClick={() => applyQuickDelta(50)}
-          >
-            +50
-          </button>
-          <button
-            type="button"
-            className="tray-chip tabular-nums"
-            onClick={() => setToStr(String(book.totalPages))}
-          >
-            Finish ({book.totalPages})
-          </button>
-        </div>
+            <div className="tray-chips" aria-label="Quick time jumps">
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickAudioTarget(book.currentPage + 15)}
+              >
+                +15m
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickAudioTarget(book.currentPage + 30)}
+              >
+                +30m
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickAudioTarget(book.currentPage + 60)}
+              >
+                +1h
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickAudioTarget(book.totalPages)}
+              >
+                Finish
+              </button>
+            </div>
 
-        {!isValid && toStr !== '' && (
-          <p className="tray-error">
-            Enter a page between 0 and {book.totalPages}.
-          </p>
+            {!isValid && (hrsStr !== '' || minsStr !== '') && (
+              <p className="tray-error">
+                Enter a time up to {formatDuration(book.totalPages)}.
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <ClearableInput
+              id="log-to-page"
+              label="To page"
+              hint={`Now on p. ${book.currentPage} of ${book.totalPages}`}
+              value={toStr}
+              onChange={setToStr}
+              numeric
+              focusTrigger={isOpen}
+            />
+
+            <div className="tray-chips" aria-label="Quick page jumps">
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickPageDelta(10)}
+              >
+                +10
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickPageDelta(25)}
+              >
+                +25
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickPageDelta(50)}
+              >
+                +50
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => setToStr(String(book.totalPages))}
+              >
+                Finish ({book.totalPages})
+              </button>
+            </div>
+
+            {!isValid && toStr !== '' && (
+              <p className="tray-error">
+                Enter a page between 0 and {book.totalPages}.
+              </p>
+            )}
+          </>
         )}
 
         <NoteComposer

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RoomId } from './types/marginalia';
 import { useMarginaliaStore } from './hooks/useMarginaliaStore';
 import { parseBackupState } from './utils/storage';
-import { toLocalDateISO } from './utils/pacing';
+import { formatDuration, isAudioBook, toLocalDateISO } from './utils/pacing';
 import { TopHeader } from './components/shell/TopHeader';
 import { RoomPager } from './components/shell/RoomPager';
 import { BottomBar } from './components/shell/BottomBar';
@@ -34,7 +34,7 @@ export default function App() {
     activeBook,
     toggleTheme,
     selectBook,
-    updateDueDate,
+    updateBookDate,
     logSession,
     pinPage,
     addBook,
@@ -54,6 +54,69 @@ export default function App() {
   const [activeTray, setActiveTray] = useState<ActiveTray>('none');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Android / browser Back gesture history integration so edge-back closes trays & steps back to Reading
+  const activeTrayRef = useRef<ActiveTray>('none');
+  const activeRoomRef = useRef<RoomId>('reading');
+  const trayHistoryPushedRef = useRef(false);
+  const roomHistoryPushedRef = useRef(false);
+  const ignoreNextPopRef = useRef(false);
+
+  activeTrayRef.current = activeTray;
+  activeRoomRef.current = activeRoom;
+
+  const openTray = useCallback((tray: ActiveTray) => {
+    if (tray === 'none') return;
+    if (!trayHistoryPushedRef.current) {
+      window.history.pushState({ marginalia: 'tray', tray }, '');
+      trayHistoryPushedRef.current = true;
+    }
+    setActiveTray(tray);
+  }, []);
+
+  const closeTray = useCallback(() => {
+    setActiveTray('none');
+    if (trayHistoryPushedRef.current) {
+      trayHistoryPushedRef.current = false;
+      ignoreNextPopRef.current = true;
+      window.history.back();
+    }
+  }, []);
+
+  const navigateRoom = useCallback((nextRoom: RoomId) => {
+    setActiveRoom(nextRoom);
+    if (nextRoom !== 'reading' && !roomHistoryPushedRef.current) {
+      window.history.pushState({ marginalia: 'room', room: nextRoom }, '');
+      roomHistoryPushedRef.current = true;
+    } else if (nextRoom === 'reading' && roomHistoryPushedRef.current && !trayHistoryPushedRef.current) {
+      roomHistoryPushedRef.current = false;
+      ignoreNextPopRef.current = true;
+      window.history.back();
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (ignoreNextPopRef.current) {
+        ignoreNextPopRef.current = false;
+        return;
+      }
+      // First priority: Android back dismisses an open tray
+      if (activeTrayRef.current !== 'none') {
+        trayHistoryPushedRef.current = false;
+        setActiveTray('none');
+        return;
+      }
+      // Second priority: Android back returns from Clubs/Books to Reading
+      if (activeRoomRef.current !== 'reading') {
+        roomHistoryPushedRef.current = false;
+        setActiveRoom('reading');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -85,8 +148,6 @@ export default function App() {
     }
   }, [state.theme]);
 
-  const closeTray = useCallback(() => setActiveTray('none'), []);
-
   return (
     <div className="app-viewport">
       <div className="app-shell">
@@ -94,12 +155,12 @@ export default function App() {
           activeRoom={activeRoom}
           theme={state.theme}
           onToggleTheme={toggleTheme}
-          onOpenAddBook={() => setActiveTray('add-book')}
+          onOpenAddBook={() => openTray('add-book')}
         />
 
         <RoomPager
           activeRoom={activeRoom}
-          onRoomChange={setActiveRoom}
+          onRoomChange={navigateRoom}
           onScrollProgress={setScrollProgress}
           clubs={
             <ClubsRoom
@@ -113,9 +174,9 @@ export default function App() {
                 } else {
                   selectBook(bookId);
                 }
-                setActiveRoom('reading');
+                navigateRoom('reading');
               }}
-              onOpenCreateClub={() => setActiveTray('create-club')}
+              onOpenCreateClub={() => openTray('create-club')}
             />
           }
           reading={
@@ -126,20 +187,23 @@ export default function App() {
               clubs={state.clubs}
               clubNotes={state.clubNotes}
               onSelectBook={selectBook}
-              onUpdateDueDate={updateDueDate}
+              onUpdateDate={updateBookDate}
               onPauseBook={(bookId) => {
                 const target = state.books.find((b) => b.id === bookId);
                 pauseBook(bookId);
                 if (target) {
-                  showToast(`Paused “${target.title}” at p. ${target.currentPage}`);
+                  const pos = isAudioBook(target)
+                    ? formatDuration(target.currentPage)
+                    : `p. ${target.currentPage}`;
+                  showToast(`Paused “${target.title}” at ${pos}`);
                 }
               }}
-              onOpenEditBook={() => setActiveTray('edit-book')}
-              onOpenReorder={() => setActiveTray('reorder')}
-              onOpenClubs={() => setActiveRoom('clubs')}
-              onOpenLogSession={() => setActiveTray('log')}
-              onOpenPinPage={() => setActiveTray('pin')}
-              onOpenAddBook={() => setActiveTray('add-book')}
+              onOpenEditBook={() => openTray('edit-book')}
+              onOpenReorder={() => openTray('reorder')}
+              onOpenClubs={() => navigateRoom('clubs')}
+              onOpenLogSession={() => openTray('log')}
+              onOpenPinPage={() => openTray('pin')}
+              onOpenAddBook={() => openTray('add-book')}
             />
           }
           books={
@@ -153,11 +217,14 @@ export default function App() {
                 const target = upNextBooks.find((b) => b.id === bookId);
                 const wasPaused = target?.status === 'paused';
                 startOrResumeBook(bookId);
-                setActiveRoom('reading');
+                navigateRoom('reading');
                 if (target) {
+                  const pos = isAudioBook(target)
+                    ? formatDuration(target.currentPage)
+                    : `p. ${target.currentPage}`;
                   showToast(
                     wasPaused
-                      ? `Resumed “${target.title}” at p. ${target.currentPage}`
+                      ? `Resumed “${target.title}” at ${pos}`
                       : `Started “${target.title}”`
                   );
                 }
@@ -182,12 +249,12 @@ export default function App() {
                   return;
                 }
                 importState(restored);
-                setActiveRoom('reading');
+                navigateRoom('reading');
                 showToast('Backup restored');
               }}
               onResetDemo={() => {
                 resetDemoData();
-                setActiveRoom('reading');
+                navigateRoom('reading');
                 showToast('Sample data reset');
               }}
             />
@@ -197,7 +264,7 @@ export default function App() {
         <BottomBar
           activeRoom={activeRoom}
           scrollProgress={scrollProgress}
-          onSelectRoom={setActiveRoom}
+          onSelectRoom={navigateRoom}
         />
 
         <LogSessionTray
@@ -206,7 +273,12 @@ export default function App() {
           onClose={closeTray}
           onSave={(payload) => {
             logSession(payload);
-            showToast(`Saved · page ${payload.toPage}`);
+            const isAudio = activeBook ? isAudioBook(activeBook) : false;
+            showToast(
+              isAudio
+                ? `Saved · ${formatDuration(payload.toPage)}`
+                : `Saved · page ${payload.toPage}`
+            );
           }}
         />
 
@@ -216,7 +288,12 @@ export default function App() {
           onClose={closeTray}
           onSave={(payload) => {
             pinPage(payload);
-            showToast(`Note saved · p. ${payload.page}`);
+            const isAudio = activeBook ? isAudioBook(activeBook) : false;
+            showToast(
+              isAudio
+                ? `Note saved · ${formatDuration(payload.page)}`
+                : `Note saved · p. ${payload.page}`
+            );
           }}
         />
 
@@ -225,7 +302,7 @@ export default function App() {
           onClose={closeTray}
           onSave={(payload) => {
             addBook(payload);
-            setActiveRoom('reading');
+            navigateRoom('reading');
             showToast(`Added “${payload.title}”`);
           }}
         />
@@ -242,7 +319,10 @@ export default function App() {
             const target = state.books.find((b) => b.id === bookId);
             pauseBook(bookId);
             if (target) {
-              showToast(`Paused “${target.title}” at p. ${target.currentPage}`);
+              const pos = isAudioBook(target)
+                ? formatDuration(target.currentPage)
+                : `p. ${target.currentPage}`;
+              showToast(`Paused “${target.title}” at ${pos}`);
             }
           }}
           onDelete={(bookId) => {

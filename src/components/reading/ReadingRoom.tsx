@@ -1,5 +1,5 @@
 import type { Book, Club, ClubNote, MarginPin } from '../../types/marginalia';
-import { computePacing } from '../../utils/pacing';
+import { computePacing, formatDuration, isAudioBook } from '../../utils/pacing';
 import { BookHeroCard } from './BookHeroCard';
 import { ProgressTrack } from './ProgressTrack';
 import { LibraryDueSlip } from './LibraryDueSlip';
@@ -11,7 +11,7 @@ interface ReadingRoomProps {
   clubs: Club[];
   clubNotes: ClubNote[];
   onSelectBook: (bookId: string) => void;
-  onUpdateDueDate: (bookId: string, dueDate: string) => void;
+  onUpdateDate: (bookId: string, nextDate: string) => void;
   onPauseBook: (bookId: string) => void;
   onOpenEditBook: () => void;
   onOpenReorder: () => void;
@@ -28,7 +28,7 @@ export function ReadingRoom({
   clubs,
   clubNotes,
   onSelectBook,
-  onUpdateDueDate,
+  onUpdateDate,
   onPauseBook,
   onOpenEditBook,
   onOpenReorder,
@@ -59,8 +59,8 @@ export function ReadingRoom({
 
   const activeIndex = readingBooks.findIndex((b) => b.id === activeBook.id);
   const pacing = computePacing(activeBook);
+  const audio = isAudioBook(activeBook);
 
-  // Unified last note: picks the most recent pin/note on this book from either Pin note or Log session
   const latestNote = [...pins]
     .filter((p) => p.bookId === activeBook.id)
     .sort((a, b) => new Date(b.pinnedAt).getTime() - new Date(a.pinnedAt).getTime())[0];
@@ -89,63 +89,64 @@ export function ReadingRoom({
     <div className="reading-room">
       <div className="reading-stage">
         <div className="reading-carousel">
-          {readingBooks.length > 1 && (
-            <button
-              type="button"
-              className="reading-carousel__nav reading-carousel__nav--prev"
-              onClick={goPrev}
-              aria-label="Previous book"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 18l-6-6 6-6" />
-              </svg>
-            </button>
-          )}
-
           <BookHeroCard
             book={activeBook}
             percent={pacing.percent}
+            canSwipe={readingBooks.length > 1}
+            onSwipePrev={goPrev}
+            onSwipeNext={goNext}
             onEdit={onOpenEditBook}
           />
-
-          {readingBooks.length > 1 && (
-            <button
-              type="button"
-              className="reading-carousel__nav reading-carousel__nav--next"
-              onClick={goNext}
-              aria-label="Next book"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 18l6-6-6-6" />
-              </svg>
-            </button>
-          )}
         </div>
 
         {readingBooks.length > 1 && (
-          <div className="reading-carousel__dots" role="group" aria-label="Switch book">
-            {readingBooks.map((book) => (
-              <button
-                key={book.id}
-                type="button"
-                className="reading-carousel__dot"
-                aria-label={`Select ${book.title}`}
-                aria-current={book.id === activeBook.id ? 'true' : undefined}
-                onClick={() => onSelectBook(book.id)}
-              />
-            ))}
+          <div className="reading-switcher-bar" role="group" aria-label="Switch book">
             <button
               type="button"
-              className="reading-carousel__order-btn tabular-nums"
-              onClick={onOpenReorder}
-              aria-label="Reorder books"
-              title="Jump or reorder books"
+              className="reading-switcher__arrow"
+              onClick={goPrev}
+              aria-label="Previous book"
             >
-              <span>
-                {activeIndex + 1} / {readingBooks.length}
-              </span>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+
+            <div className="reading-carousel__dots">
+              {readingBooks.map((book) => (
+                <button
+                  key={book.id}
+                  type="button"
+                  className="reading-carousel__dot"
+                  aria-label={`Select ${book.title}`}
+                  aria-current={book.id === activeBook.id ? 'true' : undefined}
+                  onClick={() => onSelectBook(book.id)}
+                />
+              ))}
+              <button
+                type="button"
+                className="reading-carousel__order-btn tabular-nums"
+                onClick={onOpenReorder}
+                aria-label="Reorder books"
+                title="Jump or reorder books"
+              >
+                <span>
+                  {activeIndex + 1} / {readingBooks.length}
+                </span>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
+                </svg>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="reading-switcher__arrow"
+              onClick={goNext}
+              aria-label="Next book"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 18l6-6-6-6" />
               </svg>
             </button>
           </div>
@@ -182,7 +183,7 @@ export function ReadingRoom({
       <LibraryDueSlip
         book={activeBook}
         pacing={pacing}
-        onUpdateDueDate={onUpdateDueDate}
+        onUpdateDate={onUpdateDate}
         onPauseLoan={onPauseBook}
       />
 
@@ -197,7 +198,8 @@ export function ReadingRoom({
               Last {latestNote.kind === 'quote' ? 'quote' : 'note'}
             </span>
             <span className="last-note-card__page tabular-nums">
-              {latestNote.percent}% · p. {latestNote.page}
+              {latestNote.percent}% ·{' '}
+              {audio ? formatDuration(latestNote.page) : `p. ${latestNote.page}`}
             </span>
           </div>
           <p className="last-note-card__text">{latestNote.text}</p>

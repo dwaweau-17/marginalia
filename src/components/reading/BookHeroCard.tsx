@@ -1,26 +1,101 @@
+import { useRef, useState, type TouchEvent } from 'react';
 import type { Book } from '../../types/marginalia';
+import { isAudioBook } from '../../utils/pacing';
 
 interface BookHeroCardProps {
   book: Book;
   percent: number;
+  canSwipe: boolean;
+  onSwipePrev: () => void;
+  onSwipeNext: () => void;
   onEdit: () => void;
 }
 
-export function BookHeroCard({ book, percent, onEdit }: BookHeroCardProps) {
+export function BookHeroCard({
+  book,
+  percent,
+  canSwipe,
+  onSwipePrev,
+  onSwipeNext,
+  onEdit,
+}: BookHeroCardProps) {
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const touchStartRef = useRef<{ x: number; y: number; locked?: 'x' | 'y' } | null>(null);
+
+  const showRibbon = book.currentPage > 0;
   const ribbonHeightPx = Math.round(46 + (Math.max(0, Math.min(100, percent)) / 100) * 216);
+  const audio = isAudioBook(book);
+  const stampLabel =
+    audio && book.provenance === 'Library Loan'
+      ? 'Library · Audio'
+      : book.provenance;
+
+  const handleTouchStart = (e: TouchEvent) => {
+    if (!canSwipe || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchMove = (e: TouchEvent) => {
+    const start = touchStartRef.current;
+    if (!canSwipe || !start || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+
+    if (!start.locked && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      start.locked = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    }
+
+    if (start.locked === 'x') {
+      // Claim horizontal swipe on the book cover so the outer room pager doesn't scroll
+      e.stopPropagation();
+      const clamped = Math.max(-64, Math.min(64, dx * 0.65));
+      setDragOffsetX(clamped);
+    }
+  };
+
+  const handleTouchEnd = (e: TouchEvent) => {
+    const start = touchStartRef.current;
+    if (!start) return;
+    if (start.locked === 'x') {
+      e.stopPropagation();
+      if (dragOffsetX <= -28) {
+        onSwipeNext();
+      } else if (dragOffsetX >= 28) {
+        onSwipePrev();
+      }
+    }
+    touchStartRef.current = null;
+    setDragOffsetX(0);
+  };
 
   return (
     <article
       className={`book-hero book-hero--${book.coverTone}`}
+      style={
+        dragOffsetX !== 0
+          ? {
+              transform: `translate3d(${dragOffsetX}px, 0, 0) rotate(${dragOffsetX * 0.04}deg)`,
+              transition: 'none',
+            }
+          : undefined
+      }
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
       aria-label={`${book.title} by ${book.author}, ${percent}%`}
     >
-      <div
-        className="book-ribbon"
-        style={{ height: `${ribbonHeightPx}px` }}
-        data-testid="bookmark-ribbon"
-        data-percent={percent}
-        aria-hidden="true"
-      />
+      {showRibbon && (
+        <div
+          className="book-ribbon"
+          style={{ height: `${ribbonHeightPx}px` }}
+          data-testid="bookmark-ribbon"
+          data-percent={percent}
+          aria-hidden="true"
+        />
+      )}
 
       <div className="book-hero__cover">
         <div className="book-hero__spine" aria-hidden="true" />
@@ -33,11 +108,14 @@ export function BookHeroCard({ book, percent, onEdit }: BookHeroCardProps) {
         </div>
 
         <div className="book-hero__footer">
-          <span className="provenance-stamp">{book.provenance}</span>
+          <span className="provenance-stamp">{stampLabel}</span>
           <button
             type="button"
             className="book-hero__edit-btn"
-            onClick={onEdit}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
             aria-label={`Edit ${book.title}`}
             title="Edit book"
           >

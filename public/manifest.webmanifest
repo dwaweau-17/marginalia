@@ -1,13 +1,13 @@
 {
   "name": "Marginalia",
   "short_name": "Marginalia",
-  "description": "Local-first reading companion for tracking pages, library due dates, and margin notes.",
+  "description": "Local-first reading companion for tracking pages, audiobooks, due dates, and margin notes.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F3F5F7",
-  "theme_color": "#34597B",
+  "background_color": "#16181C",
+  "theme_color": "#16181C",
   "icons": [
     {
       "src": "./icon-192.png",

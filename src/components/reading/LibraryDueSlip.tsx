@@ -1,71 +1,98 @@
 import { useState } from 'react';
 import type { Book } from '../../types/marginalia';
-import { addDaysFromToday, type PacingInfo } from '../../utils/pacing';
+import {
+  addDaysFromToday,
+  formatDuration,
+  type PacingInfo,
+} from '../../utils/pacing';
 
 interface LibraryDueSlipProps {
   book: Book;
   pacing: PacingInfo;
-  onUpdateDueDate: (bookId: string, newDueDate: string) => void;
+  onUpdateDate: (bookId: string, newDate: string) => void;
   onPauseLoan: (bookId: string) => void;
 }
 
 export function LibraryDueSlip({
   book,
   pacing,
-  onUpdateDueDate,
+  onUpdateDate,
   onPauseLoan,
 }: LibraryDueSlipProps) {
   const [isEditingDate, setIsEditingDate] = useState(false);
 
-  const isLibraryLoan = book.provenance === 'Library Loan' || Boolean(book.dueDate);
-  if (!isLibraryLoan || !pacing.dueTier || pacing.remainingDays === null) {
+  if (!pacing.activeDateIso || !pacing.dueTier || pacing.remainingDays === null) {
     return null;
   }
 
-  const daysLabel =
-    pacing.remainingDays < 0
+  const isLibrary = pacing.isLibraryDue;
+  const daysLabel = isLibrary
+    ? pacing.remainingDays < 0
       ? `${Math.abs(pacing.remainingDays)} ${Math.abs(pacing.remainingDays) === 1 ? 'day' : 'days'} overdue`
       : pacing.remainingDays === 0
         ? 'Due today'
         : pacing.remainingDays === 1
           ? 'Due tomorrow'
-          : `Due in ${pacing.remainingDays} days`;
+          : `Due in ${pacing.remainingDays} days`
+    : pacing.remainingDays < 0
+      ? `${Math.abs(pacing.remainingDays)} ${Math.abs(pacing.remainingDays) === 1 ? 'day' : 'days'} past goal`
+      : pacing.remainingDays === 0
+        ? 'Target is today'
+        : pacing.remainingDays === 1
+          ? '1 day left'
+          : `${pacing.remainingDays} days left`;
+
+  const renderDailyTarget = () => {
+    if (pacing.isFinished) return 'Done';
+    if (pacing.dailyTarget === null) return '';
+    if (pacing.isAudio) {
+      return (
+        <>
+          {formatDuration(pacing.dailyTarget)}
+          <span className="due-slip__target-unit">/day</span>
+        </>
+      );
+    }
+    return (
+      <>
+        {pacing.dailyTarget}{' '}
+        <span className="due-slip__target-unit">
+          {pacing.dailyTarget === 1 ? 'page' : 'pages'}/day
+        </span>
+      </>
+    );
+  };
 
   return (
     <section
       className={`due-slip due-slip--${pacing.dueTier}`}
       data-testid="library-due-slip"
       data-tier={pacing.dueTier}
-      aria-label="Library due date and daily pace"
+      aria-label={isLibrary ? 'Library due date and daily pace' : 'Read-by date and daily pace'}
     >
       <div className="due-slip__top">
         <div className="due-slip__stamp-group">
-          <span className="due-slip__eyebrow">Due date</span>
+          <span className="due-slip__eyebrow">
+            {isLibrary ? 'Due date' : 'Read by'}
+          </span>
           <span className="due-slip__date-stamp tabular-nums" data-testid="due-date-stamp">
-            {pacing.dueTier === 'urgent' && <span aria-hidden="true">!</span>}
+            {isLibrary && pacing.dueTier === 'urgent' && <span aria-hidden="true">!</span>}
             <span>{pacing.dueStampText}</span>
           </span>
         </div>
 
         <div className="due-slip__pacing">
           <div className="due-slip__target tabular-nums" data-testid="daily-target">
-            {pacing.isFinished ? (
-              'Done'
-            ) : (
-              <>
-                {pacing.dailyTarget}{' '}
-                <span className="due-slip__target-unit">
-                  {pacing.dailyTarget === 1 ? 'page' : 'pages'}/day
-                </span>
-              </>
-            )}
+            {renderDailyTarget()}
           </div>
           <span className="due-slip__sub tabular-nums">{daysLabel}</span>
         </div>
       </div>
 
       <div className="due-slip__bottom">
-        <span className="due-slip__sub">Library loan</span>
+        <span className="due-slip__sub">
+          {isLibrary ? 'Library loan' : 'Personal goal'}
+        </span>
         <button
           type="button"
           className="due-slip__edit-btn"
@@ -82,8 +109,8 @@ export function LibraryDueSlip({
             <input
               type="date"
               className="due-slip__date-input tabular-nums"
-              aria-label="Library due date"
-              value={book.dueDate ?? ''}
+              aria-label={isLibrary ? 'Library due date' : 'Read-by date'}
+              value={pacing.activeDateIso}
               onClick={(e) => {
                 try {
                   e.currentTarget.showPicker?.();
@@ -93,43 +120,56 @@ export function LibraryDueSlip({
               }}
               onChange={(e) => {
                 if (e.target.value) {
-                  onUpdateDueDate(book.id, e.target.value);
+                  onUpdateDate(book.id, e.target.value);
                 }
               }}
             />
           </div>
-          <div className="due-slip__presets" aria-label="Quick due dates">
+          <div className="due-slip__presets" aria-label="Quick dates">
             <button
               type="button"
               className="due-slip__preset-chip"
-              onClick={() => onUpdateDueDate(book.id, addDaysFromToday(9))}
+              onClick={() => onUpdateDate(book.id, addDaysFromToday(9))}
             >
               +9 days
             </button>
             <button
               type="button"
               className="due-slip__preset-chip"
-              onClick={() => onUpdateDueDate(book.id, addDaysFromToday(4))}
+              onClick={() => onUpdateDate(book.id, addDaysFromToday(4))}
             >
               +4 days
             </button>
             <button
               type="button"
               className="due-slip__preset-chip"
-              onClick={() => onUpdateDueDate(book.id, addDaysFromToday(2))}
+              onClick={() => onUpdateDate(book.id, addDaysFromToday(2))}
             >
               +2 days
             </button>
-            <button
-              type="button"
-              className="due-slip__pause-btn"
-              onClick={() => {
-                setIsEditingDate(false);
-                onPauseLoan(book.id);
-              }}
-            >
-              Pause loan
-            </button>
+            {isLibrary ? (
+              <button
+                type="button"
+                className="due-slip__pause-btn"
+                onClick={() => {
+                  setIsEditingDate(false);
+                  onPauseLoan(book.id);
+                }}
+              >
+                Pause loan
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="due-slip__pause-btn"
+                onClick={() => {
+                  setIsEditingDate(false);
+                  onUpdateDate(book.id, '');
+                }}
+              >
+                Remove date
+              </button>
+            )}
           </div>
         </div>
       )}

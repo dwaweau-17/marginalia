@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Book } from '../../types/marginalia';
+import { formatDuration, isAudioBook, splitMinutes } from '../../utils/pacing';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
@@ -23,12 +24,23 @@ export function PinPageTray({
   onSave,
 }: PinPageTrayProps) {
   const [pageStr, setPageStr] = useState('');
+  const [hrsStr, setHrsStr] = useState('');
+  const [minsStr, setMinsStr] = useState('');
   const [kind, setKind] = useState<'note' | 'quote'>('note');
   const [text, setText] = useState('');
 
   useEffect(() => {
     if (isOpen && book) {
-      setPageStr(String(Math.max(1, book.currentPage)));
+      if (isAudioBook(book)) {
+        const { hours, minutes } = splitMinutes(book.currentPage);
+        setHrsStr(String(hours));
+        setMinsStr(String(minutes));
+        setPageStr('');
+      } else {
+        setPageStr(String(Math.max(1, book.currentPage)));
+        setHrsStr('');
+        setMinsStr('');
+      }
       setKind('note');
       setText('');
     }
@@ -36,11 +48,21 @@ export function PinPageTray({
 
   if (!book) return null;
 
-  const parsedPage = pageStr === '' ? NaN : Number(pageStr);
+  const audio = isAudioBook(book);
+  const parsedPos = audio
+    ? hrsStr === '' && minsStr === ''
+      ? NaN
+      : (hrsStr === '' ? 0 : Number(hrsStr)) * 60 +
+        (minsStr === '' ? 0 : Number(minsStr))
+    : pageStr === ''
+      ? NaN
+      : Number(pageStr);
+
+  const minPos = audio ? 0 : 1;
   const isValid =
-    !Number.isNaN(parsedPage) &&
-    parsedPage >= 1 &&
-    parsedPage <= book.totalPages &&
+    !Number.isNaN(parsedPos) &&
+    parsedPos >= minPos &&
+    parsedPos <= book.totalPages &&
     text.trim().length > 0;
 
   const handleSubmit = (e: FormEvent) => {
@@ -48,7 +70,7 @@ export function PinPageTray({
     if (!isValid) return;
     onSave({
       bookId: book.id,
-      page: parsedPage,
+      page: parsedPos,
       text: text.trim(),
       kind,
     });
@@ -63,15 +85,41 @@ export function PinPageTray({
       onClose={onClose}
     >
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        <ClearableInput
-          id="pin-page-number"
-          label="Page"
-          hint={`Up to ${book.totalPages}`}
-          value={pageStr}
-          onChange={setPageStr}
-          placeholder={`1–${book.totalPages}`}
-          numeric
-        />
+        {audio ? (
+          <div className="field-group">
+            <div className="field-label-row">
+              <span className="field-label">Timestamp</span>
+              <span className="field-hint tabular-nums">
+                Up to {formatDuration(book.totalPages)}
+              </span>
+            </div>
+            <div className="tray-grid-2">
+              <ClearableInput
+                id="pin-audio-hrs"
+                label="Hours"
+                value={hrsStr}
+                onChange={setHrsStr}
+                numeric
+              />
+              <ClearableInput
+                id="pin-audio-mins"
+                label="Minutes"
+                value={minsStr}
+                onChange={setMinsStr}
+                numeric
+              />
+            </div>
+          </div>
+        ) : (
+          <ClearableInput
+            id="pin-page-number"
+            label="Page"
+            hint={`Up to ${book.totalPages}`}
+            value={pageStr}
+            onChange={setPageStr}
+            numeric
+          />
+        )}
 
         <NoteComposer
           id="pin-margin-text"

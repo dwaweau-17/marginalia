@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   Book,
+  BookFormat,
   Club,
   CoverTone,
   MarginaliaState,
@@ -25,6 +26,7 @@ const PRESET_COVER_TONES: CoverTone[] = [
 
 export interface LogSessionInput {
   bookId: string;
+  /** Page number (print/e-book) or minutes (audiobook) */
   toPage: number;
   noteText?: string;
   noteKind?: 'note' | 'quote';
@@ -32,6 +34,7 @@ export interface LogSessionInput {
 
 export interface PinPageInput {
   bookId: string;
+  /** Page number (print/e-book) or timestamp in minutes (audiobook) */
   page: number;
   text: string;
   kind: 'quote' | 'note';
@@ -40,19 +43,23 @@ export interface PinPageInput {
 export interface AddBookInput {
   title: string;
   author: string;
+  format: BookFormat;
   totalPages: number;
   currentPage: number;
   provenance: Provenance;
   dueDate?: string;
+  targetDate?: string;
 }
 
 export interface EditBookInput {
   title: string;
   author: string;
+  format: BookFormat;
   totalPages: number;
   currentPage: number;
   provenance: Provenance;
   dueDate?: string;
+  targetDate?: string;
 }
 
 export interface AddClubInput {
@@ -83,7 +90,6 @@ export function useMarginaliaStore() {
     [state.books]
   );
 
-  // Up Next includes both paused loans/books (shown first so easy to resume) and TBR books
   const upNextBooks = useMemo(() => {
     const paused = state.books.filter((b) => b.status === 'paused');
     const tbr = state.books.filter((b) => b.status === 'tbr');
@@ -111,10 +117,17 @@ export function useMarginaliaStore() {
     setState((prev) => ({ ...prev, activeBookId: bookId }));
   }, []);
 
-  const updateDueDate = useCallback((bookId: string, dueDate: string) => {
+  /** Updates dueDate (for library loans) or targetDate (for non-library books; pass '' to clear) */
+  const updateBookDate = useCallback((bookId: string, nextDate: string) => {
     setState((prev) => ({
       ...prev,
-      books: prev.books.map((b) => (b.id === bookId ? { ...b, dueDate } : b)),
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        if (b.provenance === 'Library Loan') {
+          return { ...b, dueDate: nextDate || undefined };
+        }
+        return { ...b, targetDate: nextDate || undefined };
+      }),
     }));
   }, []);
 
@@ -146,13 +159,12 @@ export function useMarginaliaStore() {
         ? nextReading[0]?.id ?? prev.activeBookId
         : input.bookId;
 
-      // Save optional session note into the same unified pins list
       const nextPins: MarginPin[] = trimmedNote
         ? [
             {
               id: makeId('pin'),
               bookId: input.bookId,
-              page: Math.max(1, clampedTo),
+              page: targetBook.format === 'audio' ? clampedTo : Math.max(1, clampedTo),
               percent: Math.round((clampedTo / Math.max(1, targetBook.totalPages)) * 100),
               text: trimmedNote,
               kind: input.noteKind ?? 'note',
@@ -188,10 +200,12 @@ export function useMarginaliaStore() {
     const now = new Date().toISOString();
     setState((prev) => {
       const targetBook = prev.books.find((b) => b.id === input.bookId);
-      const maxPage = targetBook ? targetBook.totalPages : 9999;
-      const clampedPage = Math.max(1, Math.min(maxPage, Math.round(input.page)));
+      const isAudio = targetBook?.format === 'audio' || targetBook?.provenance === 'Audiobook';
+      const maxUnit = targetBook ? targetBook.totalPages : 9999;
+      const minUnit = isAudio ? 0 : 1;
+      const clampedUnit = Math.max(minUnit, Math.min(maxUnit, Math.round(input.page)));
       const percent = targetBook
-        ? Math.round((clampedPage / Math.max(1, targetBook.totalPages)) * 100)
+        ? Math.round((clampedUnit / Math.max(1, targetBook.totalPages)) * 100)
         : 0;
       return {
         ...prev,
@@ -199,7 +213,7 @@ export function useMarginaliaStore() {
           {
             id: makeId('pin'),
             bookId: input.bookId,
-            page: clampedPage,
+            page: clampedUnit,
             percent,
             text: trimmed,
             kind: input.kind,
@@ -219,18 +233,18 @@ export function useMarginaliaStore() {
 
     setState((prev) => {
       const topBook = prev.books.find((b) => b.status === 'reading');
+      const isLibrary = input.provenance === 'Library Loan';
       const newBook: Book = {
         id: newId,
         title: input.title.trim(),
         author: input.author.trim(),
+        format: input.format,
         totalPages,
         currentPage,
         provenance: input.provenance,
         status: currentPage >= totalPages ? 'finished' : 'reading',
-        dueDate:
-          input.provenance === 'Library Loan' && input.dueDate
-            ? input.dueDate
-            : undefined,
+        dueDate: isLibrary && input.dueDate ? input.dueDate : undefined,
+        targetDate: !isLibrary && input.targetDate ? input.targetDate : undefined,
         coverTone: pickRandomCoverTone(topBook?.coverTone),
         startedAt: now,
         finishedAt: currentPage >= totalPages ? now : undefined,
@@ -250,6 +264,7 @@ export function useMarginaliaStore() {
       const totalPages = Math.max(1, Math.round(updates.totalPages));
       const currentPage = Math.max(0, Math.min(totalPages, Math.round(updates.currentPage)));
       const reachedEnd = currentPage >= totalPages;
+      const isLibrary = updates.provenance === 'Library Loan';
 
       const updatedBooks: Book[] = prev.books.map((b) => {
         if (b.id !== bookId) return b;
@@ -257,13 +272,12 @@ export function useMarginaliaStore() {
           ...b,
           title: updates.title.trim(),
           author: updates.author.trim(),
+          format: updates.format,
           totalPages,
           currentPage,
           provenance: updates.provenance,
-          dueDate:
-            updates.provenance === 'Library Loan' && updates.dueDate
-              ? updates.dueDate
-              : undefined,
+          dueDate: isLibrary && updates.dueDate ? updates.dueDate : undefined,
+          targetDate: !isLibrary && updates.targetDate ? updates.targetDate : undefined,
           status: reachedEnd ? 'finished' : b.status === 'finished' ? 'reading' : b.status,
           finishedAt: reachedEnd ? b.finishedAt ?? now : undefined,
         };
@@ -300,7 +314,6 @@ export function useMarginaliaStore() {
     });
   }, []);
 
-  /** Suspends/pauses a book (e.g. returned library loan) while preserving page progress */
   const pauseBook = useCallback((bookId: string) => {
     const now = new Date().toISOString();
     setState((prev) => {
@@ -327,7 +340,6 @@ export function useMarginaliaStore() {
     });
   }, []);
 
-  /** Moves a TBR or paused book into active Reading (assigns fresh due date if Library Loan) */
   const startOrResumeBook = useCallback((bookId: string) => {
     const now = new Date().toISOString();
     setState((prev) => ({
@@ -350,7 +362,6 @@ export function useMarginaliaStore() {
     }));
   }, []);
 
-  /** Reorders an active reading book one slot earlier ('up') or later ('down') */
   const reorderReadingBook = useCallback((bookId: string, direction: 'up' | 'down') => {
     setState((prev) => {
       const readingIndices: number[] = [];
@@ -379,11 +390,12 @@ export function useMarginaliaStore() {
     const trimmed = input.name.trim();
     if (!trimmed) return;
     setState((prev) => {
-      const ownerInitials = prev.ownerName
-        .split(/\s+/)
-        .map((part) => part[0]?.toUpperCase() ?? '')
-        .join('')
-        .slice(0, 2) || 'ME';
+      const ownerInitials =
+        prev.ownerName
+          .split(/\s+/)
+          .map((part) => part[0]?.toUpperCase() ?? '')
+          .join('')
+          .slice(0, 2) || 'ME';
       const newClub: Club = {
         id: makeId('club'),
         name: trimmed,
@@ -420,7 +432,7 @@ export function useMarginaliaStore() {
     activeBook,
     toggleTheme,
     selectBook,
-    updateDueDate,
+    updateBookDate,
     logSession,
     pinPage,
     addBook,

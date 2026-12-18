@@ -29,30 +29,55 @@ export function RoomPager({
   const animFrameRef = useRef<number | null>(null);
   const isProgrammaticRef = useRef(false);
   const activeRoomRef = useRef(activeRoom);
+  const prevRoomRef = useRef(activeRoom);
   activeRoomRef.current = activeRoom;
 
+  // Snap instantaneously to Reading (index 1) on initial mount with zero slide-in animation
   useLayoutEffect(() => {
     const el = pagerRef.current;
     if (!el) return;
     const targetIndex = ROOM_ORDER.indexOf(activeRoom);
+    el.style.scrollSnapType = 'none';
     el.scrollLeft = targetIndex * el.clientWidth;
+    el.style.scrollSnapType = 'x mandatory';
     onScrollProgress(targetIndex);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep pager cleanly aligned without animation if container resizes (e.g. cold PWA viewport settle)
   useEffect(() => {
-    const handleResize = () => {
-      const el = pagerRef.current;
-      if (!el) return;
+    const el = pagerRef.current;
+    if (!el) return;
+
+    const snapToCurrent = () => {
+      if (isProgrammaticRef.current) return;
       const idx = ROOM_ORDER.indexOf(activeRoomRef.current);
-      el.scrollLeft = idx * el.clientWidth;
-      onScrollProgress(idx);
+      const targetLeft = idx * el.clientWidth;
+      if (Math.abs(el.scrollLeft - targetLeft) > 1) {
+        el.scrollLeft = targetLeft;
+        onScrollProgress(idx);
+      }
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(snapToCurrent);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', snapToCurrent);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', snapToCurrent);
+    };
   }, [onScrollProgress]);
 
+  // Animate ONLY when activeRoom actually changes after initial mount
   useEffect(() => {
+    if (prevRoomRef.current === activeRoom) {
+      return;
+    }
+    prevRoomRef.current = activeRoom;
+
     const el = pagerRef.current;
     if (!el) return;
 
@@ -61,6 +86,7 @@ export function RoomPager({
     const targetLeft = targetIndex * width;
 
     if (Math.abs(el.scrollLeft - targetLeft) < 2) {
+      onScrollProgress(targetIndex);
       return;
     }
 
@@ -70,7 +96,7 @@ export function RoomPager({
 
     const startLeft = el.scrollLeft;
     const delta = targetLeft - startLeft;
-    const duration = 360;
+    const duration = 320;
     const startTime = performance.now();
     isProgrammaticRef.current = true;
     el.style.scrollSnapType = 'none';
@@ -117,6 +143,7 @@ export function RoomPager({
     const nearestIndex = Math.max(0, Math.min(2, Math.round(progress)));
     const nearestRoom = ROOM_ORDER[nearestIndex];
     if (nearestRoom !== activeRoomRef.current) {
+      prevRoomRef.current = nearestRoom;
       onRoomChange(nearestRoom);
     }
   };
