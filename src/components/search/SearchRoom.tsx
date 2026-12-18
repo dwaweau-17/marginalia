@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import type { Book, MarginPin } from '../../types/marginalia';
 import {
   computePacing,
@@ -8,6 +8,7 @@ import {
 } from '../../utils/pacing';
 
 interface SearchRoomProps {
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   books: Book[];
   pins: MarginPin[];
   onOpenBook: (book: Book) => void;
@@ -22,13 +23,15 @@ const STATUS_LABELS: Record<Book['status'], string> = {
 };
 
 export function SearchRoom({
+  searchInputRef,
   books,
   pins,
   onOpenBook,
   onAddBook,
 }: SearchRoomProps) {
   const [query, setQuery] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
+  const fallbackRef = useRef<HTMLInputElement>(null);
+  const inputRef = searchInputRef ?? fallbackRef;
 
   const trimmed = query.trim();
   const normalized = trimmed.toLowerCase();

@@ -1,38 +1,62 @@
 import {
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   type ReactNode,
+  type Ref,
 } from 'react';
 import type { RoomId } from '../../types/marginalia';
 
-const ROOM_ORDER: RoomId[] = ['clubs', 'reading', 'books', 'search'];
+const ROOM_ORDER: RoomId[] = ['reading', 'books', 'clubs', 'search'];
+
+export interface RoomPagerHandle {
+  scrollRoomToTop: (room: RoomId) => void;
+}
 
 interface RoomPagerProps {
+  pagerHandleRef?: Ref<RoomPagerHandle>;
   activeRoom: RoomId;
   onRoomChange: (room: RoomId) => void;
   onScrollProgress: (progress: number) => void;
-  clubs: ReactNode;
   reading: ReactNode;
   books: ReactNode;
+  clubs: ReactNode;
   search: ReactNode;
 }
 
 export function RoomPager({
+  pagerHandleRef,
   activeRoom,
   onRoomChange,
   onScrollProgress,
-  clubs,
   reading,
   books,
+  clubs,
   search,
 }: RoomPagerProps) {
   const pagerRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<Record<RoomId, HTMLElement | null>>({
+    reading: null,
+    books: null,
+    clubs: null,
+    search: null,
+  });
   const animFrameRef = useRef<number | null>(null);
   const isProgrammaticRef = useRef(false);
   const activeRoomRef = useRef(activeRoom);
   const prevRoomRef = useRef(activeRoom);
   activeRoomRef.current = activeRoom;
+
+  useImperativeHandle(
+    pagerHandleRef,
+    () => ({
+      scrollRoomToTop(room: RoomId) {
+        slideRefs.current[room]?.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    }),
+    []
+  );
 
   useLayoutEffect(() => {
     const el = pagerRef.current;
@@ -154,16 +178,32 @@ export function RoomPager({
       onScroll={handleScroll}
       aria-label="Reading views"
     >
-      <section className="room-slide" aria-label="Clubs">
-        <div className="room-content">{clubs}</div>
-      </section>
-      <section className="room-slide" aria-label="Reading">
+      <section
+        ref={(el) => { slideRefs.current.reading = el; }}
+        className="room-slide"
+        aria-label="Reading"
+      >
         <div className="room-content">{reading}</div>
       </section>
-      <section className="room-slide" aria-label="Books">
+      <section
+        ref={(el) => { slideRefs.current.books = el; }}
+        className="room-slide"
+        aria-label="Books"
+      >
         <div className="room-content">{books}</div>
       </section>
-      <section className="room-slide" aria-label="Search">
+      <section
+        ref={(el) => { slideRefs.current.clubs = el; }}
+        className="room-slide"
+        aria-label="Clubs"
+      >
+        <div className="room-content">{clubs}</div>
+      </section>
+      <section
+        ref={(el) => { slideRefs.current.search = el; }}
+        className="room-slide"
+        aria-label="Search"
+      >
         <div className="room-content">{search}</div>
       </section>
     </main>

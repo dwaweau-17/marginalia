@@ -4,7 +4,7 @@ import { useMarginaliaStore } from './hooks/useMarginaliaStore';
 import { parseBackupState } from './utils/storage';
 import { formatDuration, isAudioBook, toLocalDateISO } from './utils/pacing';
 import { TopHeader } from './components/shell/TopHeader';
-import { RoomPager } from './components/shell/RoomPager';
+import { RoomPager, type RoomPagerHandle } from './components/shell/RoomPager';
 import { BottomBar } from './components/shell/BottomBar';
 import { ClubsRoom } from './components/clubs/ClubsRoom';
 import { ReadingRoom } from './components/reading/ReadingRoom';
@@ -51,11 +51,13 @@ export default function App() {
   } = useMarginaliaStore();
 
   const [activeRoom, setActiveRoom] = useState<RoomId>('reading');
-  const [scrollProgress, setScrollProgress] = useState<number>(1);
+  const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [activeTray, setActiveTray] = useState<ActiveTray>('none');
   const [addBookInitialTitle, setAddBookInitialTitle] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const pagerHandleRef = useRef<RoomPagerHandle>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeTrayRef = useRef<ActiveTray>('none');
   const activeRoomRef = useRef<RoomId>('reading');
@@ -161,6 +163,14 @@ export default function App() {
     }
   }, [state.theme]);
 
+  const handleReselectRoom = useCallback((room: RoomId) => {
+    pagerHandleRef.current?.scrollRoomToTop(room);
+    if (room === 'search') {
+      // Focus synchronously inside tap gesture so mobile OS opens the keyboard cleanly
+      searchInputRef.current?.focus();
+    }
+  }, []);
+
   const handleOpenFromSearch = useCallback(
     (book: Book) => {
       if (book.status === 'reading') {
@@ -191,26 +201,10 @@ export default function App() {
         />
 
         <RoomPager
+          pagerHandleRef={pagerHandleRef}
           activeRoom={activeRoom}
           onRoomChange={navigateRoom}
           onScrollProgress={setScrollProgress}
-          clubs={
-            <ClubsRoom
-              allBooks={state.books}
-              clubs={state.clubs}
-              clubNotes={state.clubNotes}
-              onOpenBook={(bookId) => {
-                const target = state.books.find((b) => b.id === bookId);
-                if (target && (target.status === 'paused' || target.status === 'tbr')) {
-                  startOrResumeBook(bookId);
-                } else {
-                  selectBook(bookId);
-                }
-                navigateRoom('reading');
-              }}
-              onOpenCreateClub={() => openTray('create-club')}
-            />
-          }
           reading={
             <ReadingRoom
               readingBooks={readingBooks}
@@ -291,8 +285,26 @@ export default function App() {
               }}
             />
           }
+          clubs={
+            <ClubsRoom
+              allBooks={state.books}
+              clubs={state.clubs}
+              clubNotes={state.clubNotes}
+              onOpenBook={(bookId) => {
+                const target = state.books.find((b) => b.id === bookId);
+                if (target && (target.status === 'paused' || target.status === 'tbr')) {
+                  startOrResumeBook(bookId);
+                } else {
+                  selectBook(bookId);
+                }
+                navigateRoom('reading');
+              }}
+              onOpenCreateClub={() => openTray('create-club')}
+            />
+          }
           search={
             <SearchRoom
+              searchInputRef={searchInputRef}
               books={state.books}
               pins={state.pins}
               onOpenBook={handleOpenFromSearch}
@@ -305,6 +317,7 @@ export default function App() {
           activeRoom={activeRoom}
           scrollProgress={scrollProgress}
           onSelectRoom={navigateRoom}
+          onReselectRoom={handleReselectRoom}
         />
 
         <LogSessionTray
