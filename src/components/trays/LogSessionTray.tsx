@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Book } from '../../types/marginalia';
-import { formatDuration, isAudioBook, splitMinutes } from '../../utils/pacing';
+import { formatDuration, getBookFormat, splitMinutes } from '../../utils/pacing';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
@@ -14,7 +14,7 @@ interface LogSessionTrayProps {
     toPage: number;
     noteText?: string;
     noteKind?: 'note' | 'quote';
-  }) => void;
+  }) => boolean | void;
 }
 
 export function LogSessionTray({
@@ -41,24 +41,26 @@ export function LogSessionTray({
 
   if (!book) return null;
 
-  const audio = isAudioBook(book);
+  const format = getBookFormat(book);
+  const maxUnit = format === 'percent' ? 100 : book.totalPages;
 
-  const parsedTarget = audio
-    ? hrsStr === '' && minsStr === ''
-      ? NaN
-      : (hrsStr === '' ? 0 : Number(hrsStr)) * 60 +
-        (minsStr === '' ? 0 : Number(minsStr))
-    : toStr === ''
-      ? NaN
-      : Number(toStr);
+  const parsedTarget =
+    format === 'audio'
+      ? hrsStr === '' && minsStr === ''
+        ? NaN
+        : (hrsStr === '' ? 0 : Number(hrsStr)) * 60 +
+          (minsStr === '' ? 0 : Number(minsStr))
+      : toStr === ''
+        ? NaN
+        : Number(toStr);
 
   const isValid =
     !Number.isNaN(parsedTarget) &&
     parsedTarget >= 0 &&
-    parsedTarget <= book.totalPages;
+    parsedTarget <= maxUnit;
 
-  const applyQuickPageDelta = (delta: number) => {
-    setToStr(String(Math.min(book.totalPages, book.currentPage + delta)));
+  const applyQuickDelta = (delta: number) => {
+    setToStr(String(Math.min(maxUnit, book.currentPage + delta)));
   };
 
   const applyQuickAudioTarget = (nextMinutes: number) => {
@@ -71,13 +73,15 @@ export function LogSessionTray({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isValid) return;
-    onSave({
+    const keepTrayOpen = onSave({
       bookId: book.id,
       toPage: parsedTarget,
       noteText: noteText.trim() || undefined,
       noteKind,
     });
-    onClose();
+    if (!keepTrayOpen) {
+      onClose();
+    }
   };
 
   return (
@@ -88,7 +92,7 @@ export function LogSessionTray({
       onClose={onClose}
     >
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        {audio ? (
+        {format === 'audio' ? (
           <>
             <div className="field-group">
               <div className="field-label-row">
@@ -153,6 +157,53 @@ export function LogSessionTray({
               </p>
             )}
           </>
+        ) : format === 'percent' ? (
+          <>
+            <ClearableInput
+              id="log-to-percent"
+              label="To percent (%)"
+              hint={`Now at ${book.currentPage}%`}
+              value={toStr}
+              onChange={setToStr}
+              numeric
+              focusTrigger={isOpen}
+            />
+
+            <div className="tray-chips" aria-label="Quick percent jumps">
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickDelta(5)}
+              >
+                +5%
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickDelta(10)}
+              >
+                +10%
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => applyQuickDelta(25)}
+              >
+                +25%
+              </button>
+              <button
+                type="button"
+                className="tray-chip tabular-nums"
+                onClick={() => setToStr('100')}
+              >
+                Finish (100%)
+              </button>
+            </div>
+
+            {!isValid && toStr !== '' && (
+              <p className="tray-error">Enter a percentage between 0 and 100.</p>
+            )}
+          </>
         ) : (
           <>
             <ClearableInput
@@ -169,21 +220,21 @@ export function LogSessionTray({
               <button
                 type="button"
                 className="tray-chip tabular-nums"
-                onClick={() => applyQuickPageDelta(10)}
+                onClick={() => applyQuickDelta(10)}
               >
                 +10
               </button>
               <button
                 type="button"
                 className="tray-chip tabular-nums"
-                onClick={() => applyQuickPageDelta(25)}
+                onClick={() => applyQuickDelta(25)}
               >
                 +25
               </button>
               <button
                 type="button"
                 className="tray-chip tabular-nums"
-                onClick={() => applyQuickPageDelta(50)}
+                onClick={() => applyQuickDelta(50)}
               >
                 +50
               </button>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Book } from '../../types/marginalia';
-import { formatDuration, isAudioBook, splitMinutes } from '../../utils/pacing';
+import { formatDuration, getBookFormat, splitMinutes } from '../../utils/pacing';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
@@ -31,11 +31,16 @@ export function PinPageTray({
 
   useEffect(() => {
     if (isOpen && book) {
-      if (isAudioBook(book)) {
+      const fmt = getBookFormat(book);
+      if (fmt === 'audio') {
         const { hours, minutes } = splitMinutes(book.currentPage);
         setHrsStr(String(hours));
         setMinsStr(String(minutes));
         setPageStr('');
+      } else if (fmt === 'percent') {
+        setPageStr(String(Math.max(0, Math.min(100, book.currentPage))));
+        setHrsStr('');
+        setMinsStr('');
       } else {
         setPageStr(String(Math.max(1, book.currentPage)));
         setHrsStr('');
@@ -48,21 +53,23 @@ export function PinPageTray({
 
   if (!book) return null;
 
-  const audio = isAudioBook(book);
-  const parsedPos = audio
-    ? hrsStr === '' && minsStr === ''
-      ? NaN
-      : (hrsStr === '' ? 0 : Number(hrsStr)) * 60 +
-        (minsStr === '' ? 0 : Number(minsStr))
-    : pageStr === ''
-      ? NaN
-      : Number(pageStr);
+  const format = getBookFormat(book);
+  const maxPos = format === 'percent' ? 100 : book.totalPages;
+  const parsedPos =
+    format === 'audio'
+      ? hrsStr === '' && minsStr === ''
+        ? NaN
+        : (hrsStr === '' ? 0 : Number(hrsStr)) * 60 +
+          (minsStr === '' ? 0 : Number(minsStr))
+      : pageStr === ''
+        ? NaN
+        : Number(pageStr);
 
-  const minPos = audio ? 0 : 1;
+  const minPos = format === 'pages' ? 1 : 0;
   const isValid =
     !Number.isNaN(parsedPos) &&
     parsedPos >= minPos &&
-    parsedPos <= book.totalPages &&
+    parsedPos <= maxPos &&
     text.trim().length > 0;
 
   const handleSubmit = (e: FormEvent) => {
@@ -85,7 +92,7 @@ export function PinPageTray({
       onClose={onClose}
     >
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        {audio ? (
+        {format === 'audio' ? (
           <div className="field-group">
             <div className="field-label-row">
               <span className="field-label">Timestamp</span>
@@ -110,6 +117,15 @@ export function PinPageTray({
               />
             </div>
           </div>
+        ) : format === 'percent' ? (
+          <ClearableInput
+            id="pin-percent-number"
+            label="Percent (%)"
+            hint="0 to 100"
+            value={pageStr}
+            onChange={setPageStr}
+            numeric
+          />
         ) : (
           <ClearableInput
             id="pin-page-number"

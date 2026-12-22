@@ -1,18 +1,24 @@
-import { useMemo, useRef, useState, type RefObject } from 'react';
-import type { Book, MarginPin } from '../../types/marginalia';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { Book, MarginPin, StackCopy, StackLoan } from '../../types/marginalia';
+import { searchOpenLibrary, type CatalogBook } from '../../utils/catalog';
 import {
   computePacing,
-  formatDuration,
+  formatPinAnchor,
   formatShortDate,
-  isAudioBook,
+  formatTotalLength,
+  normalizeBookKey,
 } from '../../utils/pacing';
+import { BookCoverThumb, resolveBookCoverSrc } from '../common/BookCoverThumb';
 
 interface SearchRoomProps {
   searchInputRef?: RefObject<HTMLInputElement | null>;
   books: Book[];
   pins: MarginPin[];
+  stackCopies: StackCopy[];
+  stackLoans: StackLoan[];
   onOpenBook: (book: Book) => void;
-  onAddBook: (prefillTitle?: string) => void;
+  onAddBook: (prefillTitle?: string, catalogBook?: CatalogBook | null) => void;
+  onCheckoutStackCopy: (copy: StackCopy) => void;
 }
 
 const STATUS_LABELS: Record<Book['status'], string> = {
@@ -20,26 +26,72 @@ const STATUS_LABELS: Record<Book['status'], string> = {
   paused: 'Paused',
   tbr: 'Up Next',
   finished: 'Finished',
+  dnf: 'DNF',
 };
 
 export function SearchRoom({
   searchInputRef,
   books,
   pins,
+  stackCopies,
+  stackLoans,
   onOpenBook,
   onAddBook,
+  onCheckoutStackCopy,
 }: SearchRoomProps) {
   const [query, setQuery] = useState('');
+  const [catalogResults, setCatalogResults] = useState<CatalogBook[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<'idle' | 'loading' | 'done' | 'offline'>('idle');
   const fallbackRef = useRef<HTMLInputElement>(null);
   const inputRef = searchInputRef ?? fallbackRef;
 
   const trimmed = query.trim();
   const normalized = trimmed.toLowerCase();
 
+  useEffect(() => {
+    if (trimmed.length < 2) {
+      setCatalogResults([]);
+      setCatalogStatus('idle');
+      return;
+    }
+
+    const controller = new AbortController();
+    setCatalogStatus('loading');
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const items = await searchOpenLibrary(trimmed, controller.signal);
+        if (!controller.signal.aborted) {
+          setCatalogResults(items);
+          setCatalogStatus('done');
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setCatalogResults([]);
+          setCatalogStatus('offline');
+        }
+      }
+    }, 360);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmed]);
+
   const bookMap = useMemo(() => {
     const map = new Map<string, Book>();
     for (const b of books) map.set(b.id, b);
     return map;
+  }, [books]);
+
+  const existingLibraryKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of books) {
+      if (b.workKey) set.add(b.workKey);
+      set.add(normalizeBookKey(b.title, b.author));
+    }
+    return set;
   }, [books]);
 
   const matchedBooks = useMemo(() => {
@@ -57,12 +109,27 @@ export function SearchRoom({
       const book = bookMap.get(p.bookId);
       return (
         p.text.toLowerCase().includes(normalized) ||
-        book?.title.toLowerCase().includes(normalized)
+        book?.title.toLowerCase().includes(normalized) ||
+        book?.author.toLowerCase().includes(normalized)
       );
     });
   }, [pins, bookMap, normalized]);
 
-  const recentBooks = useMemo(() => books.slice(0, 4), [books]);
+  const matchedStackCopies = useMemo(() => {
+    if (!normalized) return [];
+    return stackCopies.filter(
+      (c) =>
+        c.bookTitle.toLowerCase().includes(normalized) ||
+        c.bookAuthor.toLowerCase().includes(normalized)
+    );
+  }, [stackCopies, normalized]);
+
+  const loanedCopyIds = useMemo(
+    () => new Set(stackLoans.map((l) => l.copyId)),
+    [stackLoans]
+  );
+
+  const recentBooks = useMemo(() => books.slice(0, 5), [books]);
 
   return (
     <div className="room-stack">
@@ -79,8 +146,8 @@ export function SearchRoom({
           className="search-box__input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search your books & notes…"
-          aria-label="Search books and notes"
+          placeholder="Search books, notes, or catalog…"
+          aria-label="Search books, notes, or catalog"
         />
         {query.length > 0 && (
           <button
@@ -97,19 +164,19 @@ export function SearchRoom({
         )}
       </div>
 
-      {/* Primary thumb-zone action to add a book (pre-fills title if user typed one!) */}
+      {/* Primary thumb-zone manual add action */}
       <button
         type="button"
         className="search-add-card"
-        onClick={() => onAddBook(trimmed || undefined)}
+        onClick={() => onAddBook(trimmed || undefined, null)}
         data-testid="search-add-book-btn"
       >
         <span>
           <span className="search-add-card__title">
-            {trimmed ? `Add “${trimmed}”` : 'Add a book'}
+            {trimmed ? `Add “${trimmed}” manually` : 'Add a book manually'}
           </span>
           <span className="search-add-card__sub">
-            Print, e-book, or audiobook
+            Print, e-book, audiobook, or % tracked
           </span>
         </span>
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -128,7 +195,6 @@ export function SearchRoom({
           <div className="tbr-list">
             {recentBooks.map((book) => {
               const { percent } = computePacing(book);
-              const audio = isAudioBook(book);
               return (
                 <button
                   key={book.id}
@@ -136,13 +202,18 @@ export function SearchRoom({
                   className="search-result-btn"
                   onClick={() => onOpenBook(book)}
                 >
+                  <BookCoverThumb
+                    title={book.title}
+                    coverTone={book.coverTone}
+                    coverSrc={resolveBookCoverSrc(book)}
+                    size="sm"
+                  />
                   <span className="tbr-item__info">
                     <span className="tbr-item__title" style={{ display: 'block' }}>
                       {book.title}
                     </span>
                     <span className="tbr-item__meta tabular-nums" style={{ display: 'block', margin: 0 }}>
-                      {book.author} ·{' '}
-                      {audio ? formatDuration(book.totalPages) : `${book.totalPages} pp`}
+                      {book.author} · {formatTotalLength(book)}
                     </span>
                   </span>
                   <span className="search-result-btn__status tabular-nums">
@@ -156,9 +227,9 @@ export function SearchRoom({
       ) : (
         <>
           {matchedBooks.length > 0 && (
-            <section aria-label="Matching books">
+            <section aria-label="Matching books in your library">
               <div className="section-heading">
-                <h2 className="section-heading__title">Books</h2>
+                <h2 className="section-heading__title">Your books</h2>
                 <span className="section-heading__meta tabular-nums">
                   {matchedBooks.length}
                 </span>
@@ -173,6 +244,12 @@ export function SearchRoom({
                       className="search-result-btn"
                       onClick={() => onOpenBook(book)}
                     >
+                      <BookCoverThumb
+                        title={book.title}
+                        coverTone={book.coverTone}
+                        coverSrc={resolveBookCoverSrc(book)}
+                        size="sm"
+                      />
                       <span className="tbr-item__info">
                         <span className="tbr-item__title" style={{ display: 'block' }}>
                           {book.title}
@@ -191,10 +268,50 @@ export function SearchRoom({
             </section>
           )}
 
+          {matchedStackCopies.length > 0 && (
+            <section aria-label="Annotated copies in The Stacks">
+              <div className="section-heading">
+                <h2 className="section-heading__title">Annotated copies</h2>
+                <span className="section-heading__meta tabular-nums">
+                  {matchedStackCopies.length} available
+                </span>
+              </div>
+              <div className="tbr-list">
+                {matchedStackCopies.map((copy) => {
+                  const isLoaned = loanedCopyIds.has(copy.id);
+                  return (
+                    <article key={copy.id} className="tbr-item">
+                      <BookCoverThumb
+                        title={copy.bookTitle}
+                        coverTone={copy.coverTone}
+                        size="sm"
+                      />
+                      <div className="tbr-item__info">
+                        <h3 className="tbr-item__title">{copy.bookTitle}</h3>
+                        <p className="tbr-item__meta">
+                          Marked by {copy.readerLabel} · {copy.notes.length} notes
+                        </p>
+                        <p className="stack-copy__note">{copy.copyNote}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="tbr-item__btn"
+                        disabled={isLoaned}
+                        onClick={() => onCheckoutStackCopy(copy)}
+                      >
+                        {isLoaned ? 'On loan' : 'Check out'}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {matchedPins.length > 0 && (
             <section aria-label="Matching notes">
               <div className="section-heading">
-                <h2 className="section-heading__title">Notes</h2>
+                <h2 className="section-heading__title">Your notes</h2>
                 <span className="section-heading__meta tabular-nums">
                   {matchedPins.length}
                 </span>
@@ -202,17 +319,19 @@ export function SearchRoom({
               <div className="ledger-list">
                 {matchedPins.map((pin) => {
                   const book = bookMap.get(pin.bookId);
-                  const audio = book ? isAudioBook(book) : false;
                   return (
-                    <article key={pin.id} className="ledger-entry">
+                    <article
+                      key={pin.id}
+                      className="ledger-entry ledger-entry--clickable"
+                      onClick={() => book && onOpenBook(book)}
+                    >
                       <div className="ledger-entry__top">
                         <span className="ledger-entry__tag">
                           {pin.kind === 'quote' ? 'Quote' : 'Note'}
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span className="anchor-badge tabular-nums">
-                            {pin.percent}% ·{' '}
-                            {audio ? formatDuration(pin.page) : `p. ${pin.page}`}
+                            {formatPinAnchor(book, pin)}
                           </span>
                           <span className="ledger-entry__date tabular-nums">
                             {formatShortDate(pin.pinnedAt)}
@@ -230,12 +349,70 @@ export function SearchRoom({
             </section>
           )}
 
-          {matchedBooks.length === 0 && matchedPins.length === 0 && (
-            <div className="club-card">
-              <p className="club-card__book">
-                No matches in your library yet. Tap above to add “{trimmed}”.
-              </p>
-            </div>
+          {trimmed.length >= 2 && (
+            <section aria-label="Book catalog results">
+              <div className="section-heading">
+                <h2 className="section-heading__title">Catalog</h2>
+                <span className="section-heading__meta tabular-nums">
+                  {catalogStatus === 'loading'
+                    ? 'Searching…'
+                    : catalogStatus === 'offline'
+                      ? 'Offline'
+                      : `${catalogResults.length} found`}
+                </span>
+              </div>
+
+              {catalogStatus === 'offline' ? (
+                <div className="club-card">
+                  <p className="club-card__book">
+                    Catalog search isn’t reachable offline. You can still search your library or add “{trimmed}” above.
+                  </p>
+                </div>
+              ) : catalogStatus === 'done' && catalogResults.length === 0 ? (
+                <div className="club-card">
+                  <p className="club-card__book">
+                    No catalog matches for “{trimmed}”. Tap above to add it manually.
+                  </p>
+                </div>
+              ) : (
+                <div className="tbr-list">
+                  {catalogResults.map((item) => {
+                    const alreadyHave =
+                      existingLibraryKeys.has(item.key) ||
+                      existingLibraryKeys.has(normalizeBookKey(item.title, item.author));
+
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className="search-result-btn"
+                        onClick={() => onAddBook(item.title, item)}
+                      >
+                        <BookCoverThumb
+                          title={item.title}
+                          coverTone="slate"
+                          coverSrc={item.thumbUrl}
+                          size="sm"
+                        />
+                        <span className="tbr-item__info">
+                          <span className="tbr-item__title" style={{ display: 'block' }}>
+                            {item.title}
+                          </span>
+                          <span className="tbr-item__meta tabular-nums" style={{ display: 'block', margin: 0 }}>
+                            {item.author}
+                            {item.firstPublishYear ? ` · ${item.firstPublishYear}` : ''}
+                            {item.pageCount ? ` · ${item.pageCount} pp` : ''}
+                          </span>
+                        </span>
+                        <span className="search-result-btn__status">
+                          {alreadyHave ? 'In library' : '+ Add'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
         </>
       )}

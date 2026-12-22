@@ -1,5 +1,6 @@
 const CACHE_NAME = 'marginalia-offline-__BUILD_ID__';
 const FONT_CACHE_NAME = 'marginalia-fonts-v1';
+const COVER_CACHE_NAME = 'marginalia-covers-v1';
 const PRECACHE_URLS = __PRECACHE_URLS__;
 
 self.addEventListener('install', (event) => {
@@ -18,7 +19,12 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== CACHE_NAME && k !== FONT_CACHE_NAME)
+            .filter(
+              (k) =>
+                k !== CACHE_NAME &&
+                k !== FONT_CACHE_NAME &&
+                k !== COVER_CACHE_NAME
+            )
             .map((k) => caches.delete(k))
         )
       )
@@ -55,7 +61,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Only handle same-origin requests beyond fonts
+  // Cache Open Library cover thumbnails/art so covers stay visible offline
+  if (url.origin === 'https://covers.openlibrary.org') {
+    event.respondWith(
+      caches.open(COVER_CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request)
+            .then((response) => {
+              if (response && (response.ok || response.type === 'opaque')) {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached || Response.error());
+        })
+      )
+    );
+    return;
+  }
+
+  // Only handle same-origin requests beyond fonts and covers
   if (url.origin !== self.location.origin) return;
 
   // App navigations: try network first for updates, fall back cleanly to cached index.html offline

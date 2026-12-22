@@ -1,12 +1,14 @@
-import type { Book } from '../types/marginalia';
+import type { Book, BookFormat, MarginPin } from '../types/marginalia';
 
 export type DueTier = 'blue' | 'ochre' | 'urgent';
 
 export interface PacingInfo {
+  format: BookFormat;
   isAudio: boolean;
+  isPercent: boolean;
   percent: number;
   remainingUnits: number;
-  /** Kept as alias for remaining pages/minutes */
+  /** Kept as alias for remaining pages/minutes/percent points */
   remainingPages: number;
   isFinished: boolean;
   /** Active pacing date (dueDate for library loans, or optional targetDate for personal books) */
@@ -19,11 +21,34 @@ export interface PacingInfo {
   dueStampText: string | null;
 }
 
-export function isAudioBook(book: Pick<Book, 'format' | 'provenance'>): boolean {
-  return book.format === 'audio' || book.provenance === 'Audiobook';
+export function getBookFormat(book: Pick<Book, 'format' | 'provenance'>): BookFormat {
+  if (book.format === 'audio' || book.format === 'percent' || book.format === 'pages') {
+    return book.format;
+  }
+  return book.provenance === 'Audiobook' ? 'audio' : 'pages';
 }
 
-/** Formats minutes into clean human duration: e.g. 45m, 1h 20m, 11h 05m */
+export function isAudioBook(book: Pick<Book, 'format' | 'provenance'>): boolean {
+  return getBookFormat(book) === 'audio';
+}
+
+export function isPercentBook(book: Pick<Book, 'format' | 'provenance'>): boolean {
+  return getBookFormat(book) === 'percent';
+}
+
+/** Single canonical percentage calculation (0–100) for all progress and note anchors */
+export function computePercent(position: number, totalUnits: number): number {
+  const safeTotal = Math.max(1, totalUnits);
+  const clamped = Math.max(0, Math.min(safeTotal, position));
+  return Math.round((clamped / safeTotal) * 100);
+}
+
+/** Edition-safe spoiler gating check used across Clubs and The Stacks */
+export function isNoteUnlocked(notePercent: number, userPercent: number): boolean {
+  return notePercent <= Math.max(0, Math.min(100, userPercent));
+}
+
+/** Formats minutes into clean human duration: e.g. 45m, 1h 20m, 11h */
 export function formatDuration(totalMinutes: number): string {
   const safe = Math.max(0, Math.round(totalMinutes));
   const hrs = Math.floor(safe / 60);
@@ -41,6 +66,96 @@ export function splitMinutes(totalMinutes: number): { hours: number; minutes: nu
   };
 }
 
+/** Formats a position value according to book format: "p. 184", "4h 15m", or "62%" */
+export function formatPosition(
+  book: Pick<Book, 'format' | 'provenance'>,
+  value: number
+): string {
+  const fmt = getBookFormat(book);
+  if (fmt === 'audio') return formatDuration(value);
+  if (fmt === 'percent') return `${Math.max(0, Math.min(100, Math.round(value)))}%`;
+  return `p. ${Math.max(0, Math.round(value))}`;
+}
+
+/** Formats a book's total length cleanly: "487 pp", "14h 20m", or "% tracked" */
+export function formatTotalLength(
+  book: Pick<Book, 'format' | 'provenance' | 'totalPages'>
+): string {
+  const fmt = getBookFormat(book);
+  if (fmt === 'audio') return formatDuration(book.totalPages);
+  if (fmt === 'percent') return '% tracked';
+  return `${book.totalPages} pp`;
+}
+
+/** Formats a MarginPin anchor pill cleanly across all 3 tracking formats */
+export function formatPinAnchor(
+  book: Pick<Book, 'format' | 'provenance'> | undefined,
+  pin: Pick<MarginPin, 'page' | 'percent'>
+): string {
+  if (!book) return `${pin.percent}% · p. ${pin.page}`;
+  const fmt = getBookFormat(book);
+  if (fmt === 'percent') return `${pin.percent}%`;
+  if (fmt === 'audio') return `${pin.percent}% · ${formatDuration(pin.page)}`;
+  return `${pin.percent}% · p. ${pin.page}`;
+}
+
+/**
+ * Keeps page/timestamp anchors and percentage anchors strictly synchronized whenever
+ * a book's total length or tracking format is edited.
+ *
+ * - Same format ('pages' or 'audio'): keeps the user's recorded page/timestamp (clamped
+ *   to the new total) and recomputes `percent` from it.
+ * - Switching formats (e.g., pages -> percent or pages -> audio): preserves `percent`
+ *   as the edition-safe anchor and maps `page` proportionally to the new scale.
+ */
+export function reconcilePinsForBookEdit(
+  pins: MarginPin[],
+  bookId: string,
+  prevFormat: BookFormat,
+  nextFormat: BookFormat,
+  nextTotalPages: number
+): MarginPin[] {
+  const safeTotal = nextFormat === 'percent' ? 100 : Math.max(1, Math.round(nextTotalPages));
+  const minUnit = nextFormat === 'pages' ? 1 : 0;
+
+  return pins.map((pin) => {
+    if (pin.bookId !== bookId) return pin;
+
+    if (nextFormat === 'percent') {
+      const nextPercent =
+        prevFormat === 'percent'
+          ? Math.max(0, Math.min(100, Math.round(pin.percent)))
+          : Math.max(0, Math.min(100, Math.round(pin.percent)));
+      return {
+        ...pin,
+        page: nextPercent,
+        percent: nextPercent,
+      };
+    }
+
+    if (prevFormat === nextFormat) {
+      const clampedPage = Math.max(minUnit, Math.min(safeTotal, Math.round(pin.page)));
+      return {
+        ...pin,
+        page: clampedPage,
+        percent: computePercent(clampedPage, safeTotal),
+      };
+    }
+
+    // Format changed (e.g., percent -> pages, or pages -> audio): preserve percent anchor
+    const safePct = Math.max(0, Math.min(100, Math.round(pin.percent)));
+    const mappedPage = Math.max(
+      minUnit,
+      Math.min(safeTotal, Math.round((safePct / 100) * safeTotal))
+    );
+    return {
+      ...pin,
+      page: mappedPage,
+      percent: safePct,
+    };
+  });
+}
+
 /** Formats a Date as local YYYY-MM-DD */
 export function toLocalDateISO(date: Date): string {
   const year = date.getFullYear();
@@ -50,8 +165,8 @@ export function toLocalDateISO(date: Date): string {
 }
 
 /** Returns local YYYY-MM-DD shifted by deltaDays from today */
-export function addDaysFromToday(deltaDays: number): string {
-  const d = new Date();
+export function addDaysFromToday(deltaDays: number, referenceDate = new Date()): string {
+  const d = new Date(referenceDate);
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + deltaDays);
   return toLocalDateISO(d);
@@ -105,18 +220,21 @@ export function formatDueStamp(dateIso: string): string {
 }
 
 /**
- * Computes progress %, remaining pages/minutes, daily target, and due tier.
+ * Computes progress %, remaining pages/minutes/%, daily target, and due tier.
  * Formula: Daily Target = ceil((Total - Current) / Remaining Days)
  */
 export function computePacing(
   book: Pick<Book, 'currentPage' | 'totalPages' | 'dueDate' | 'targetDate' | 'format' | 'provenance'>,
-  overrideCurrent?: number
+  overrideCurrent?: number,
+  referenceDate = new Date()
 ): PacingInfo {
-  const isAudio = isAudioBook(book);
-  const total = Math.max(1, book.totalPages);
+  const format = getBookFormat(book);
+  const isAudio = format === 'audio';
+  const isPercent = format === 'percent';
+  const total = isPercent ? 100 : Math.max(1, book.totalPages);
   const current = Math.max(0, Math.min(total, overrideCurrent ?? book.currentPage));
   const remainingUnits = Math.max(0, total - current);
-  const percent = Math.round((current / total) * 100);
+  const percent = computePercent(current, total);
   const isFinished = remainingUnits === 0;
 
   const isLibraryDue = book.provenance === 'Library Loan' && Boolean(book.dueDate);
@@ -126,7 +244,9 @@ export function computePacing(
 
   if (!activeDateIso) {
     return {
+      format,
       isAudio,
+      isPercent,
       percent,
       remainingUnits,
       remainingPages: remainingUnits,
@@ -141,10 +261,12 @@ export function computePacing(
     };
   }
 
-  const remainingDays = getRemainingDays(activeDateIso);
+  const remainingDays = getRemainingDays(activeDateIso, referenceDate);
   if (remainingDays === null) {
     return {
+      format,
       isAudio,
+      isPercent,
       percent,
       remainingUnits,
       remainingPages: remainingUnits,
@@ -165,7 +287,9 @@ export function computePacing(
   const dueTier: DueTier = isLibraryDue ? classifyDueTier(remainingDays) : 'blue';
 
   return {
+    format,
     isAudio,
+    isPercent,
     percent,
     remainingUnits,
     remainingPages: remainingUnits,
@@ -187,4 +311,18 @@ export function formatShortDate(isoTimestamp: string): string {
     month: 'short',
     day: 'numeric',
   });
+}
+
+/** Normalizes a title/author string for cross-edition local matching */
+export function normalizeBookKey(title: string, author?: string): string {
+  const cleanTitle = title
+    .toLowerCase()
+    .replace(/^(the|a|an)\s+/i, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  const cleanAuthor = (author ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return cleanAuthor ? `${cleanTitle}::${cleanAuthor}` : cleanTitle;
 }

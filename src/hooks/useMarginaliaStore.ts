@@ -2,20 +2,30 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   Book,
   BookFormat,
+  BookStatus,
   Club,
+  CoverMode,
   CoverTone,
   MarginaliaState,
   MarginPin,
   Provenance,
+  StackCopy,
+  UserShelf,
 } from '../types/marginalia';
-import { addDaysFromToday } from '../utils/pacing';
+import {
+  addDaysFromToday,
+  computePercent,
+  getBookFormat,
+  normalizeBookKey,
+  reconcilePinsForBookEdit,
+} from '../utils/pacing';
 import {
   clearMarginaliaState,
   loadMarginaliaState,
   saveMarginaliaState,
 } from '../utils/storage';
 
-const PRESET_COVER_TONES: CoverTone[] = [
+export const PRESET_COVER_TONES: CoverTone[] = [
   'charcoal',
   'slate',
   'olive',
@@ -26,7 +36,7 @@ const PRESET_COVER_TONES: CoverTone[] = [
 
 export interface LogSessionInput {
   bookId: string;
-  /** Page number (print/e-book) or minutes (audiobook) */
+  /** Page number ('pages'), minutes ('audio'), or percent ('percent') */
   toPage: number;
   noteText?: string;
   noteKind?: 'note' | 'quote';
@@ -34,7 +44,13 @@ export interface LogSessionInput {
 
 export interface PinPageInput {
   bookId: string;
-  /** Page number (print/e-book) or timestamp in minutes (audiobook) */
+  /** Page number ('pages'), timestamp in minutes ('audio'), or percent ('percent') */
+  page: number;
+  text: string;
+  kind: 'quote' | 'note';
+}
+
+export interface EditPinInput {
   page: number;
   text: string;
   kind: 'quote' | 'note';
@@ -47,8 +63,15 @@ export interface AddBookInput {
   totalPages: number;
   currentPage: number;
   provenance: Provenance;
+  initialStatus?: 'reading' | 'tbr';
   dueDate?: string;
   targetDate?: string;
+  coverMode?: CoverMode;
+  coverUrl?: string;
+  customCoverDataUrl?: string;
+  coverTone?: CoverTone;
+  workKey?: string;
+  isbn?: string;
 }
 
 export interface EditBookInput {
@@ -60,6 +83,12 @@ export interface EditBookInput {
   provenance: Provenance;
   dueDate?: string;
   targetDate?: string;
+  coverMode?: CoverMode;
+  coverUrl?: string;
+  customCoverDataUrl?: string;
+  coverTone?: CoverTone;
+  workKey?: string;
+  isbn?: string;
 }
 
 export interface AddClubInput {
@@ -101,6 +130,11 @@ export function useMarginaliaStore() {
     [state.books]
   );
 
+  const dnfBooks = useMemo(
+    () => state.books.filter((b) => b.status === 'dnf'),
+    [state.books]
+  );
+
   const activeBook = useMemo(
     () => readingBooks.find((b) => b.id === state.activeBookId) ?? readingBooks[0],
     [readingBooks, state.activeBookId]
@@ -131,16 +165,21 @@ export function useMarginaliaStore() {
     }));
   }, []);
 
-  const logSession = useCallback((input: LogSessionInput) => {
+  const logSession = useCallback((input: LogSessionInput): { reachedEnd: boolean } => {
     const now = new Date().toISOString();
+    let didReachEnd = false;
+
     setState((prev) => {
       const targetBook = prev.books.find((b) => b.id === input.bookId);
       if (!targetBook) return prev;
 
-      const clampedTo = Math.max(0, Math.min(targetBook.totalPages, Math.round(input.toPage)));
+      const format = getBookFormat(targetBook);
+      const total = format === 'percent' ? 100 : Math.max(1, targetBook.totalPages);
+      const clampedTo = Math.max(0, Math.min(total, Math.round(input.toPage)));
       const fromPage = Math.min(targetBook.currentPage, clampedTo);
       const trimmedNote = input.noteText?.trim() || undefined;
-      const reachedEnd = clampedTo >= targetBook.totalPages;
+      const reachedEnd = clampedTo >= total;
+      didReachEnd = reachedEnd;
 
       const updatedBooks: Book[] = prev.books.map((b) => {
         if (b.id !== input.bookId) return b;
@@ -159,13 +198,14 @@ export function useMarginaliaStore() {
         ? nextReading[0]?.id ?? prev.activeBookId
         : input.bookId;
 
+      const minPinPos = format === 'pages' ? 1 : 0;
       const nextPins: MarginPin[] = trimmedNote
         ? [
             {
               id: makeId('pin'),
               bookId: input.bookId,
-              page: targetBook.format === 'audio' ? clampedTo : Math.max(1, clampedTo),
-              percent: Math.round((clampedTo / Math.max(1, targetBook.totalPages)) * 100),
+              page: Math.max(minPinPos, clampedTo),
+              percent: computePercent(clampedTo, total),
               text: trimmedNote,
               kind: input.noteKind ?? 'note',
               pinnedAt: now,
@@ -192,6 +232,8 @@ export function useMarginaliaStore() {
         ],
       };
     });
+
+    return { reachedEnd: didReachEnd };
   }, []);
 
   const pinPage = useCallback((input: PinPageInput) => {
@@ -200,13 +242,12 @@ export function useMarginaliaStore() {
     const now = new Date().toISOString();
     setState((prev) => {
       const targetBook = prev.books.find((b) => b.id === input.bookId);
-      const isAudio = targetBook?.format === 'audio' || targetBook?.provenance === 'Audiobook';
-      const maxUnit = targetBook ? targetBook.totalPages : 9999;
-      const minUnit = isAudio ? 0 : 1;
+      const format = targetBook ? getBookFormat(targetBook) : 'pages';
+      const maxUnit =
+        format === 'percent' ? 100 : targetBook ? Math.max(1, targetBook.totalPages) : 9999;
+      const minUnit = format === 'pages' ? 1 : 0;
       const clampedUnit = Math.max(minUnit, Math.min(maxUnit, Math.round(input.page)));
-      const percent = targetBook
-        ? Math.round((clampedUnit / Math.max(1, targetBook.totalPages)) * 100)
-        : 0;
+      const percent = computePercent(clampedUnit, maxUnit);
       return {
         ...prev,
         pins: [
@@ -225,15 +266,73 @@ export function useMarginaliaStore() {
     });
   }, []);
 
-  const addBook = useCallback((input: AddBookInput) => {
+  const editPin = useCallback((pinId: string, updates: EditPinInput) => {
+    const trimmed = updates.text.trim();
+    if (!trimmed) return;
+    setState((prev) => {
+      const existing = prev.pins.find((p) => p.id === pinId);
+      if (!existing) return prev;
+      const targetBook = prev.books.find((b) => b.id === existing.bookId);
+      const format = targetBook ? getBookFormat(targetBook) : 'pages';
+      const maxUnit =
+        format === 'percent' ? 100 : targetBook ? Math.max(1, targetBook.totalPages) : 9999;
+      const minUnit = format === 'pages' ? 1 : 0;
+      const clampedUnit = Math.max(minUnit, Math.min(maxUnit, Math.round(updates.page)));
+      const percent = computePercent(clampedUnit, maxUnit);
+
+      return {
+        ...prev,
+        pins: prev.pins.map((p) =>
+          p.id === pinId
+            ? {
+                ...p,
+                page: clampedUnit,
+                percent,
+                text: trimmed,
+                kind: updates.kind,
+              }
+            : p
+        ),
+      };
+    });
+  }, []);
+
+  const deletePin = useCallback((pinId: string) => {
+    setState((prev) => ({
+      ...prev,
+      pins: prev.pins.filter((p) => p.id !== pinId),
+    }));
+  }, []);
+
+  const addBook = useCallback((input: AddBookInput): string => {
     const now = new Date().toISOString();
-    const totalPages = Math.max(1, Math.round(input.totalPages));
-    const currentPage = Math.max(0, Math.min(totalPages, Math.round(input.currentPage)));
+    const totalPages =
+      input.format === 'percent' ? 100 : Math.max(1, Math.round(input.totalPages));
+    const initialStatus = input.initialStatus ?? 'reading';
+    const currentPage =
+      initialStatus === 'tbr'
+        ? 0
+        : Math.max(0, Math.min(totalPages, Math.round(input.currentPage)));
     const newId = makeId('book');
 
     setState((prev) => {
       const topBook = prev.books.find((b) => b.status === 'reading');
       const isLibrary = input.provenance === 'Library Loan';
+      const resolvedStatus: BookStatus =
+        initialStatus === 'tbr'
+          ? 'tbr'
+          : currentPage >= totalPages
+            ? 'finished'
+            : 'reading';
+
+      const resolvedCoverMode: CoverMode =
+        input.coverMode ??
+        (input.customCoverDataUrl
+          ? 'upload'
+          : input.coverUrl
+            ? 'catalog'
+            : 'cloth');
+
       const newBook: Book = {
         id: newId,
         title: input.title.trim(),
@@ -242,26 +341,39 @@ export function useMarginaliaStore() {
         totalPages,
         currentPage,
         provenance: input.provenance,
-        status: currentPage >= totalPages ? 'finished' : 'reading',
+        status: resolvedStatus,
         dueDate: isLibrary && input.dueDate ? input.dueDate : undefined,
         targetDate: !isLibrary && input.targetDate ? input.targetDate : undefined,
-        coverTone: pickRandomCoverTone(topBook?.coverTone),
+        coverTone: input.coverTone ?? pickRandomCoverTone(topBook?.coverTone),
+        coverMode: resolvedCoverMode,
+        coverUrl: input.coverUrl,
+        customCoverDataUrl: input.customCoverDataUrl,
+        workKey: input.workKey,
+        isbn: input.isbn,
         startedAt: now,
-        finishedAt: currentPage >= totalPages ? now : undefined,
+        finishedAt: resolvedStatus === 'finished' ? now : undefined,
       };
 
       return {
         ...prev,
-        activeBookId: newBook.status === 'reading' ? newId : prev.activeBookId,
+        activeBookId: resolvedStatus === 'reading' ? newId : prev.activeBookId,
         books: [newBook, ...prev.books],
       };
     });
+
+    return newId;
   }, []);
 
   const editBook = useCallback((bookId: string, updates: EditBookInput) => {
     const now = new Date().toISOString();
     setState((prev) => {
-      const totalPages = Math.max(1, Math.round(updates.totalPages));
+      const existing = prev.books.find((b) => b.id === bookId);
+      if (!existing) return prev;
+
+      const prevFormat = getBookFormat(existing);
+      const nextFormat = updates.format;
+      const totalPages =
+        nextFormat === 'percent' ? 100 : Math.max(1, Math.round(updates.totalPages));
       const currentPage = Math.max(0, Math.min(totalPages, Math.round(updates.currentPage)));
       const reachedEnd = currentPage >= totalPages;
       const isLibrary = updates.provenance === 'Library Loan';
@@ -272,16 +384,34 @@ export function useMarginaliaStore() {
           ...b,
           title: updates.title.trim(),
           author: updates.author.trim(),
-          format: updates.format,
+          format: nextFormat,
           totalPages,
           currentPage,
           provenance: updates.provenance,
           dueDate: isLibrary && updates.dueDate ? updates.dueDate : undefined,
           targetDate: !isLibrary && updates.targetDate ? updates.targetDate : undefined,
+          coverMode: updates.coverMode ?? b.coverMode,
+          coverUrl: updates.coverUrl !== undefined ? updates.coverUrl : b.coverUrl,
+          customCoverDataUrl:
+            updates.customCoverDataUrl !== undefined
+              ? updates.customCoverDataUrl
+              : b.customCoverDataUrl,
+          coverTone: updates.coverTone ?? b.coverTone,
+          workKey: updates.workKey !== undefined ? updates.workKey : b.workKey,
+          isbn: updates.isbn !== undefined ? updates.isbn : b.isbn,
           status: reachedEnd ? 'finished' : b.status === 'finished' ? 'reading' : b.status,
           finishedAt: reachedEnd ? b.finishedAt ?? now : undefined,
         };
       });
+
+      // Keep every personal note's page/timestamp & percentage strictly synchronized
+      const reconciledPins = reconcilePinsForBookEdit(
+        prev.pins,
+        bookId,
+        prevFormat,
+        nextFormat,
+        totalPages
+      );
 
       const nextReading = updatedBooks.filter((b) => b.status === 'reading');
       const activeStillReading = nextReading.some((b) => b.id === prev.activeBookId);
@@ -291,6 +421,45 @@ export function useMarginaliaStore() {
         activeBookId: activeStillReading
           ? prev.activeBookId
           : nextReading[0]?.id ?? prev.activeBookId,
+        books: updatedBooks,
+        pins: reconciledPins,
+      };
+    });
+  }, []);
+
+  const updateFinalImpression = useCallback((bookId: string, impression: string) => {
+    const trimmed = impression.trim();
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId ? { ...b, finalImpression: trimmed || undefined } : b
+      ),
+    }));
+  }, []);
+
+  const markBookDnf = useCallback((bookId: string, note?: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const trimmed = note?.trim();
+      const updatedBooks: Book[] = prev.books.map((b) =>
+        b.id === bookId
+          ? {
+              ...b,
+              status: 'dnf',
+              dueDate: undefined,
+              dnfAt: now,
+              finalImpression: trimmed || b.finalImpression,
+            }
+          : b
+      );
+      const nextReading = updatedBooks.filter((b) => b.status === 'reading');
+      const nextActiveId =
+        prev.activeBookId === bookId
+          ? nextReading[0]?.id ?? ''
+          : prev.activeBookId;
+      return {
+        ...prev,
+        activeBookId: nextActiveId,
         books: updatedBooks,
       };
     });
@@ -310,6 +479,7 @@ export function useMarginaliaStore() {
         books: remaining,
         sessions: prev.sessions.filter((s) => s.bookId !== bookId),
         pins: prev.pins.filter((p) => p.bookId !== bookId),
+        stackLoans: prev.stackLoans.filter((l) => l.bookId !== bookId),
       };
     });
   }, []);
@@ -356,6 +526,7 @@ export function useMarginaliaStore() {
           status: 'reading',
           dueDate: freshDue,
           pausedAt: undefined,
+          dnfAt: undefined,
           startedAt: b.currentPage > 0 ? b.startedAt : now,
         };
       }),
@@ -386,6 +557,49 @@ export function useMarginaliaStore() {
     });
   }, []);
 
+  const addShelf = useCallback((name: string): UserShelf | null => {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const shelf: UserShelf = { id: makeId('shelf'), name: trimmed };
+    setState((prev) => {
+      const exists = prev.shelves.some(
+        (s) => s.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exists) return prev;
+      return { ...prev, shelves: [...prev.shelves, shelf] };
+    });
+    return shelf;
+  }, []);
+
+  const deleteShelf = useCallback((shelfId: string) => {
+    setState((prev) => ({
+      ...prev,
+      shelves: prev.shelves.filter((s) => s.id !== shelfId),
+      books: prev.books.map((b) =>
+        b.shelfIds?.includes(shelfId)
+          ? { ...b, shelfIds: b.shelfIds.filter((id) => id !== shelfId) }
+          : b
+      ),
+    }));
+  }, []);
+
+  const toggleBookShelf = useCallback((bookId: string, shelfId: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const current = b.shelfIds ?? [];
+        const has = current.includes(shelfId);
+        return {
+          ...b,
+          shelfIds: has
+            ? current.filter((id) => id !== shelfId)
+            : [...current, shelfId],
+        };
+      }),
+    }));
+  }, []);
+
   const addClub = useCallback((input: AddClubInput) => {
     const trimmed = input.name.trim();
     if (!trimmed) return;
@@ -410,6 +624,92 @@ export function useMarginaliaStore() {
     });
   }, []);
 
+  const checkoutStackCopy = useCallback(
+    (copy: StackCopy, loanDays = 14): { bookId: string; alreadyHadBook: boolean } => {
+      const now = new Date().toISOString();
+      const dueAt = addDaysFromToday(loanDays);
+      let linkedBookId = '';
+      let hadBook = false;
+
+      setState((prev) => {
+        const copyNorm = normalizeBookKey(copy.bookTitle, copy.bookAuthor);
+        const existingBook = prev.books.find(
+          (b) =>
+            (copy.workKey && b.workKey && b.workKey === copy.workKey) ||
+            normalizeBookKey(b.title, b.author) === copyNorm
+        );
+
+        let nextBooks = prev.books;
+        if (existingBook) {
+          hadBook = true;
+          linkedBookId = existingBook.id;
+          if (existingBook.status === 'tbr' || existingBook.status === 'paused' || existingBook.status === 'dnf') {
+            nextBooks = prev.books.map((b) =>
+              b.id === existingBook.id
+                ? {
+                    ...b,
+                    status: 'reading',
+                    pausedAt: undefined,
+                    dnfAt: undefined,
+                    startedAt: b.currentPage > 0 ? b.startedAt : now,
+                  }
+                : b
+            );
+          }
+        } else {
+          linkedBookId = makeId('book');
+          const created: Book = {
+            id: linkedBookId,
+            title: copy.bookTitle,
+            author: copy.bookAuthor,
+            workKey: copy.workKey,
+            format: 'pages',
+            totalPages: copy.defaultPages,
+            currentPage: 0,
+            provenance: 'Paperback',
+            status: 'reading',
+            coverTone: copy.coverTone,
+            coverMode: 'cloth',
+            startedAt: now,
+          };
+          nextBooks = [created, ...prev.books];
+        }
+
+        const filteredLoans = prev.stackLoans.filter(
+          (l) => l.copyId !== copy.id && l.bookId !== linkedBookId
+        );
+
+        return {
+          ...prev,
+          activeBookId:
+            existingBook && existingBook.status === 'finished'
+              ? prev.activeBookId
+              : linkedBookId,
+          books: nextBooks,
+          stackLoans: [
+            {
+              copyId: copy.id,
+              bookId: linkedBookId,
+              checkedOutAt: now,
+              dueAt,
+            },
+            ...filteredLoans,
+          ],
+        };
+      });
+
+      return { bookId: linkedBookId, alreadyHadBook: hadBook };
+    },
+    []
+  );
+
+  const returnStackCopy = useCallback((copyId: string) => {
+    setState((prev) => ({
+      ...prev,
+      stackLoans: prev.stackLoans.filter((l) => l.copyId !== copyId),
+    }));
+  }, []);
+
   const updateOwnerName = useCallback((ownerName: string) => {
     const cleaned = ownerName.trim();
     if (!cleaned) return;
@@ -429,19 +729,29 @@ export function useMarginaliaStore() {
     readingBooks,
     upNextBooks,
     finishedBooks,
+    dnfBooks,
     activeBook,
     toggleTheme,
     selectBook,
     updateBookDate,
     logSession,
     pinPage,
+    editPin,
+    deletePin,
     addBook,
     editBook,
+    updateFinalImpression,
+    markBookDnf,
     deleteBook,
     pauseBook,
     startOrResumeBook,
     reorderReadingBook,
+    addShelf,
+    deleteShelf,
+    toggleBookShelf,
     addClub,
+    checkoutStackCopy,
+    returnStackCopy,
     updateOwnerName,
     importState,
     resetDemoData,

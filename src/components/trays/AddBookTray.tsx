@@ -1,23 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { BookFormat, Provenance } from '../../types/marginalia';
+import type { BookFormat, CoverMode, CoverTone, Provenance } from '../../types/marginalia';
+import type { AddBookInput } from '../../hooks/useMarginaliaStore';
+import type { CatalogBook } from '../../utils/catalog';
 import { addDaysFromToday } from '../../utils/pacing';
+import { BookCoverThumb } from '../common/BookCoverThumb';
+import { CoverPicker } from '../common/CoverPicker';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 
 interface AddBookTrayProps {
   isOpen: boolean;
   initialTitle?: string;
+  initialCatalogBook?: CatalogBook | null;
   onClose: () => void;
-  onSave: (payload: {
-    title: string;
-    author: string;
-    format: BookFormat;
-    totalPages: number;
-    currentPage: number;
-    provenance: Provenance;
-    dueDate?: string;
-    targetDate?: string;
-  }) => void;
+  onSave: (payload: AddBookInput) => void;
 }
 
 const PAGE_PROVENANCES: Provenance[] = [
@@ -32,14 +28,16 @@ const AUDIO_PROVENANCES: Provenance[] = ['Library Loan', 'Audiobook'];
 export function AddBookTray({
   isOpen,
   initialTitle = '',
+  initialCatalogBook = null,
   onClose,
   onSave,
 }: AddBookTrayProps) {
+  const [initialStatus, setInitialStatus] = useState<'reading' | 'tbr'>('reading');
   const [format, setFormat] = useState<BookFormat>('pages');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
 
-  // Print / E-Book page inputs (intentionally blank, no sample numbers)
+  // Print / E-Book page inputs (intentionally blank when manual)
   const [totalPagesStr, setTotalPagesStr] = useState('');
   const [currentPageStr, setCurrentPageStr] = useState('');
 
@@ -49,53 +47,84 @@ export function AddBookTray({
   const [curHrsStr, setCurHrsStr] = useState('');
   const [curMinsStr, setCurMinsStr] = useState('');
 
+  // Percentage input
+  const [currentPctStr, setCurrentPctStr] = useState('');
+
   const [provenance, setProvenance] = useState<Provenance>('Hardcover');
   const [dueDate, setDueDate] = useState(() => addDaysFromToday(14));
   const [targetDate, setTargetDate] = useState('');
 
+  // Cover & catalog metadata
+  const [workKey, setWorkKey] = useState<string | undefined>(undefined);
+  const [isbn, setIsbn] = useState<string | undefined>(undefined);
+  const [coverMode, setCoverMode] = useState<CoverMode>('cloth');
+  const [coverUrl, setCoverUrl] = useState<string | undefined>(undefined);
+  const [customCoverDataUrl, setCustomCoverDataUrl] = useState<string | undefined>(undefined);
+  const [coverTone, setCoverTone] = useState<CoverTone>('slate');
+  const [showCoverOptions, setShowCoverOptions] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
+      setInitialStatus('reading');
       setFormat('pages');
-      setTitle(initialTitle);
-      setAuthor('');
-      setTotalPagesStr('');
+      setTitle(initialCatalogBook?.title ?? initialTitle);
+      setAuthor(initialCatalogBook?.author ?? '');
+      setTotalPagesStr(
+        initialCatalogBook?.pageCount ? String(initialCatalogBook.pageCount) : ''
+      );
       setCurrentPageStr('');
       setTotalHrsStr('');
       setTotalMinsStr('');
       setCurHrsStr('');
       setCurMinsStr('');
+      setCurrentPctStr('');
       setProvenance('Hardcover');
       setDueDate(addDaysFromToday(14));
       setTargetDate('');
+      setWorkKey(initialCatalogBook?.key);
+      setIsbn(initialCatalogBook?.isbn);
+      setCoverUrl(initialCatalogBook?.coverUrl);
+      setCustomCoverDataUrl(undefined);
+      setCoverMode(initialCatalogBook?.coverUrl ? 'catalog' : 'cloth');
+      setCoverTone('slate');
+      setShowCoverOptions(false);
     }
-  }, [isOpen, initialTitle]);
+  }, [isOpen, initialTitle, initialCatalogBook]);
 
   const handleFormatChange = (nextFormat: BookFormat) => {
     setFormat(nextFormat);
     if (nextFormat === 'audio') {
-      if (provenance !== 'Library Loan') {
-        setProvenance('Audiobook');
-      }
+      if (provenance !== 'Library Loan') setProvenance('Audiobook');
+    } else if (nextFormat === 'percent') {
+      if (provenance === 'Audiobook') setProvenance('E-Reader');
     } else if (provenance === 'Audiobook') {
       setProvenance('Hardcover');
     }
   };
 
   const totalUnits =
-    format === 'audio'
-      ? (totalHrsStr === '' ? 0 : Number(totalHrsStr)) * 60 +
-        (totalMinsStr === '' ? 0 : Number(totalMinsStr))
-      : totalPagesStr === ''
-        ? NaN
-        : Number(totalPagesStr);
+    format === 'percent'
+      ? 100
+      : format === 'audio'
+        ? (totalHrsStr === '' ? 0 : Number(totalHrsStr)) * 60 +
+          (totalMinsStr === '' ? 0 : Number(totalMinsStr))
+        : totalPagesStr === ''
+          ? NaN
+          : Number(totalPagesStr);
 
   const currentUnits =
-    format === 'audio'
-      ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
-        (curMinsStr === '' ? 0 : Number(curMinsStr))
-      : currentPageStr === ''
-        ? 0
-        : Number(currentPageStr);
+    initialStatus === 'tbr'
+      ? 0
+      : format === 'percent'
+        ? currentPctStr === ''
+          ? 0
+          : Number(currentPctStr)
+        : format === 'audio'
+          ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
+            (curMinsStr === '' ? 0 : Number(curMinsStr))
+          : currentPageStr === ''
+            ? 0
+            : Number(currentPageStr);
 
   const isValid =
     title.trim().length > 0 &&
@@ -109,6 +138,13 @@ export function AddBookTray({
   const provenanceChoices =
     format === 'audio' ? AUDIO_PROVENANCES : PAGE_PROVENANCES;
 
+  const previewCoverSrc =
+    coverMode === 'upload'
+      ? customCoverDataUrl
+      : coverMode === 'catalog'
+        ? coverUrl
+        : null;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isValid) return;
@@ -119,9 +155,18 @@ export function AddBookTray({
       totalPages: totalUnits,
       currentPage: currentUnits,
       provenance,
-      dueDate: provenance === 'Library Loan' ? dueDate : undefined,
+      initialStatus,
+      dueDate: initialStatus === 'reading' && provenance === 'Library Loan' ? dueDate : undefined,
       targetDate:
-        provenance !== 'Library Loan' && targetDate ? targetDate : undefined,
+        initialStatus === 'reading' && provenance !== 'Library Loan' && targetDate
+          ? targetDate
+          : undefined,
+      coverMode,
+      coverUrl,
+      customCoverDataUrl,
+      coverTone,
+      workKey,
+      isbn,
     });
     onClose();
   };
@@ -129,33 +174,93 @@ export function AddBookTray({
   return (
     <BaseTray isOpen={isOpen} title="Add a book" onClose={onClose}>
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        <div className="books-segmented" role="tablist" aria-label="Book format" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div
+          className="books-segmented"
+          role="tablist"
+          aria-label="Where to add"
+          style={{ gridTemplateColumns: '1fr 1fr' }}
+        >
           <button
             type="button"
             role="tab"
-            aria-selected={format === 'pages'}
+            aria-selected={initialStatus === 'reading'}
             className="books-segmented__tab"
-            onClick={() => handleFormatChange('pages')}
+            onClick={() => setInitialStatus('reading')}
           >
-            Book (pages)
+            Start reading
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={format === 'audio'}
+            aria-selected={initialStatus === 'tbr'}
             className="books-segmented__tab"
-            onClick={() => handleFormatChange('audio')}
+            onClick={() => setInitialStatus('tbr')}
           >
-            Audiobook
+            Add to Up Next
           </button>
         </div>
+
+        <div className="cover-summary-row">
+          <BookCoverThumb
+            title={title || 'Book'}
+            coverTone={coverTone}
+            coverSrc={previewCoverSrc}
+            size="md"
+          />
+          <div className="cover-summary-row__text">
+            <span className="field-label">Cover</span>
+            <span className="field-hint">
+              {coverMode === 'upload' && customCoverDataUrl
+                ? 'Your photo (device only)'
+                : coverMode === 'catalog' && coverUrl
+                  ? 'Edition cover art'
+                  : 'Plain cloth color'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="due-slip__edit-btn"
+            onClick={() => setShowCoverOptions((v) => !v)}
+          >
+            {showCoverOptions ? 'Done' : 'Change'}
+          </button>
+        </div>
+
+        {showCoverOptions && (
+          <CoverPicker
+            title={title}
+            author={author}
+            workKey={workKey}
+            coverMode={coverMode}
+            coverUrl={coverUrl}
+            customCoverDataUrl={customCoverDataUrl}
+            coverTone={coverTone}
+            onChangeMode={setCoverMode}
+            onSelectCoverUrl={(url, edPages) => {
+              setCoverUrl(url);
+              setCoverMode('catalog');
+              if (edPages && format === 'pages' && !totalPagesStr) {
+                setTotalPagesStr(String(edPages));
+              }
+            }}
+            onUploadCover={(dataUrl) => setCustomCoverDataUrl(dataUrl)}
+            onClearUpload={() => {
+              setCustomCoverDataUrl(undefined);
+              setCoverMode(coverUrl ? 'catalog' : 'cloth');
+            }}
+            onSelectTone={(tone) => {
+              setCoverTone(tone);
+              setCoverMode('cloth');
+            }}
+          />
+        )}
 
         <ClearableInput
           id="add-book-title"
           label="Title"
           value={title}
           onChange={setTitle}
-          focusTrigger={isOpen}
+          focusTrigger={isOpen && !initialCatalogBook}
         />
 
         <ClearableInput
@@ -165,8 +270,46 @@ export function AddBookTray({
           onChange={setAuthor}
         />
 
+        <div className="field-group">
+          <span className="field-label">Track by</span>
+          <div
+            className="books-segmented"
+            role="tablist"
+            aria-label="Tracking format"
+            style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'pages'}
+              className="books-segmented__tab"
+              onClick={() => handleFormatChange('pages')}
+            >
+              Pages
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'audio'}
+              className="books-segmented__tab"
+              onClick={() => handleFormatChange('audio')}
+            >
+              Audiobook
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'percent'}
+              className="books-segmented__tab"
+              onClick={() => handleFormatChange('percent')}
+            >
+              Percent %
+            </button>
+          </div>
+        </div>
+
         {format === 'pages' ? (
-          <div className="tray-grid-2">
+          <div className={initialStatus === 'reading' ? 'tray-grid-2' : 'field-group'}>
             <ClearableInput
               id="add-book-total"
               label="Total pages"
@@ -174,15 +317,17 @@ export function AddBookTray({
               onChange={setTotalPagesStr}
               numeric
             />
-            <ClearableInput
-              id="add-book-current"
-              label="Current page"
-              value={currentPageStr}
-              onChange={setCurrentPageStr}
-              numeric
-            />
+            {initialStatus === 'reading' && (
+              <ClearableInput
+                id="add-book-current"
+                label="Current page"
+                value={currentPageStr}
+                onChange={setCurrentPageStr}
+                numeric
+              />
+            )}
           </div>
-        ) : (
+        ) : format === 'audio' ? (
           <>
             <div className="field-group">
               <span className="field-label">Total length</span>
@@ -204,26 +349,38 @@ export function AddBookTray({
               </div>
             </div>
 
-            <div className="field-group">
-              <span className="field-label">Current position (optional)</span>
-              <div className="tray-grid-2">
-                <ClearableInput
-                  id="add-audio-cur-hrs"
-                  label="Hours"
-                  value={curHrsStr}
-                  onChange={setCurHrsStr}
-                  numeric
-                />
-                <ClearableInput
-                  id="add-audio-cur-mins"
-                  label="Minutes"
-                  value={curMinsStr}
-                  onChange={setCurMinsStr}
-                  numeric
-                />
+            {initialStatus === 'reading' && (
+              <div className="field-group">
+                <span className="field-label">Current position (optional)</span>
+                <div className="tray-grid-2">
+                  <ClearableInput
+                    id="add-audio-cur-hrs"
+                    label="Hours"
+                    value={curHrsStr}
+                    onChange={setCurHrsStr}
+                    numeric
+                  />
+                  <ClearableInput
+                    id="add-audio-cur-mins"
+                    label="Minutes"
+                    value={curMinsStr}
+                    onChange={setCurMinsStr}
+                    numeric
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </>
+        ) : (
+          initialStatus === 'reading' && (
+            <ClearableInput
+              id="add-book-pct"
+              label="Current percent (0–100, optional)"
+              value={currentPctStr}
+              onChange={setCurrentPctStr}
+              numeric
+            />
+          )
         )}
 
         <div className="field-group">
@@ -242,62 +399,63 @@ export function AddBookTray({
           </div>
         </div>
 
-        {provenance === 'Library Loan' ? (
-          <div className="field-group">
-            <label className="field-label" htmlFor="add-book-due">
-              Due date
-            </label>
-            <input
-              id="add-book-due"
-              type="date"
-              className="due-slip__date-input tabular-nums"
-              value={dueDate}
-              onClick={(e) => {
-                try {
-                  e.currentTarget.showPicker?.();
-                } catch {
-                  // Ignore if unsupported
-                }
-              }}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="field-group">
-            <div className="field-label-row">
-              <label className="field-label" htmlFor="add-book-target">
-                Read by (optional)
+        {initialStatus === 'reading' &&
+          (provenance === 'Library Loan' ? (
+            <div className="field-group">
+              <label className="field-label" htmlFor="add-book-due">
+                Due date
               </label>
-              {targetDate && (
-                <button
-                  type="button"
-                  className="field-hint"
-                  style={{ textDecoration: 'underline' }}
-                  onClick={() => setTargetDate('')}
-                >
-                  Clear
-                </button>
-              )}
+              <input
+                id="add-book-due"
+                type="date"
+                className="due-slip__date-input tabular-nums"
+                value={dueDate}
+                onClick={(e) => {
+                  try {
+                    e.currentTarget.showPicker?.();
+                  } catch {
+                    // Ignore if unsupported
+                  }
+                }}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
             </div>
-            <input
-              id="add-book-target"
-              type="date"
-              className="due-slip__date-input tabular-nums"
-              value={targetDate}
-              onClick={(e) => {
-                try {
-                  e.currentTarget.showPicker?.();
-                } catch {
-                  // Ignore if unsupported
-                }
-              }}
-              onChange={(e) => setTargetDate(e.target.value)}
-            />
-          </div>
-        )}
+          ) : (
+            <div className="field-group">
+              <div className="field-label-row">
+                <label className="field-label" htmlFor="add-book-target">
+                  Read by (optional)
+                </label>
+                {targetDate && (
+                  <button
+                    type="button"
+                    className="field-hint"
+                    style={{ textDecoration: 'underline' }}
+                    onClick={() => setTargetDate('')}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <input
+                id="add-book-target"
+                type="date"
+                className="due-slip__date-input tabular-nums"
+                value={targetDate}
+                onClick={(e) => {
+                  try {
+                    e.currentTarget.showPicker?.();
+                  } catch {
+                    // Ignore if unsupported
+                  }
+                }}
+                onChange={(e) => setTargetDate(e.target.value)}
+              />
+            </div>
+          ))}
 
         <button type="submit" className="tray-submit-btn" disabled={!isValid}>
-          Add book
+          {initialStatus === 'tbr' ? 'Add to Up Next' : 'Add book'}
         </button>
       </form>
     </BaseTray>

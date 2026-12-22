@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { Book, BookFormat, Provenance } from '../../types/marginalia';
-import { addDaysFromToday, isAudioBook, splitMinutes } from '../../utils/pacing';
+import type { Book, BookFormat, CoverMode, CoverTone, Provenance } from '../../types/marginalia';
+import type { EditBookInput } from '../../hooks/useMarginaliaStore';
+import { addDaysFromToday, getBookFormat, splitMinutes } from '../../utils/pacing';
+import { BookCoverThumb } from '../common/BookCoverThumb';
+import { CoverPicker } from '../common/CoverPicker';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 
@@ -8,20 +11,9 @@ interface EditBookTrayProps {
   isOpen: boolean;
   book: Book | undefined;
   onClose: () => void;
-  onSave: (
-    bookId: string,
-    payload: {
-      title: string;
-      author: string;
-      format: BookFormat;
-      totalPages: number;
-      currentPage: number;
-      provenance: Provenance;
-      dueDate?: string;
-      targetDate?: string;
-    }
-  ) => void;
+  onSave: (bookId: string, payload: EditBookInput) => void;
   onPause: (bookId: string) => void;
+  onMarkDnf: (bookId: string) => void;
   onDelete: (bookId: string) => void;
 }
 
@@ -40,6 +32,7 @@ export function EditBookTray({
   onClose,
   onSave,
   onPause,
+  onMarkDnf,
   onDelete,
 }: EditBookTrayProps) {
   const [format, setFormat] = useState<BookFormat>('pages');
@@ -51,17 +44,24 @@ export function EditBookTray({
   const [totalMinsStr, setTotalMinsStr] = useState('');
   const [curHrsStr, setCurHrsStr] = useState('');
   const [curMinsStr, setCurMinsStr] = useState('');
+  const [currentPctStr, setCurrentPctStr] = useState('');
   const [provenance, setProvenance] = useState<Provenance>('Hardcover');
   const [dueDate, setDueDate] = useState('');
   const [targetDate, setTargetDate] = useState('');
 
+  const [coverMode, setCoverMode] = useState<CoverMode>('cloth');
+  const [coverUrl, setCoverUrl] = useState<string | undefined>(undefined);
+  const [customCoverDataUrl, setCustomCoverDataUrl] = useState<string | undefined>(undefined);
+  const [coverTone, setCoverTone] = useState<CoverTone>('slate');
+  const [showCoverOptions, setShowCoverOptions] = useState(false);
+
   useEffect(() => {
     if (isOpen && book) {
-      const audio = isAudioBook(book);
-      setFormat(audio ? 'audio' : 'pages');
+      const fmt = getBookFormat(book);
+      setFormat(fmt);
       setTitle(book.title);
       setAuthor(book.author);
-      if (audio) {
+      if (fmt === 'audio') {
         const tot = splitMinutes(book.totalPages);
         const cur = splitMinutes(book.currentPage);
         setTotalHrsStr(tot.hours > 0 ? String(tot.hours) : '');
@@ -70,6 +70,15 @@ export function EditBookTray({
         setCurMinsStr(cur.minutes > 0 ? String(cur.minutes) : '');
         setTotalPagesStr('');
         setCurrentPageStr('');
+        setCurrentPctStr('');
+      } else if (fmt === 'percent') {
+        setCurrentPctStr(String(book.currentPage));
+        setTotalPagesStr('');
+        setCurrentPageStr('');
+        setTotalHrsStr('');
+        setTotalMinsStr('');
+        setCurHrsStr('');
+        setCurMinsStr('');
       } else {
         setTotalPagesStr(String(book.totalPages));
         setCurrentPageStr(String(book.currentPage));
@@ -77,39 +86,65 @@ export function EditBookTray({
         setTotalMinsStr('');
         setCurHrsStr('');
         setCurMinsStr('');
+        setCurrentPctStr('');
       }
       setProvenance(book.provenance);
       setDueDate(book.dueDate ?? addDaysFromToday(14));
       setTargetDate(book.targetDate ?? '');
+      setCoverUrl(book.coverUrl);
+      setCustomCoverDataUrl(book.customCoverDataUrl);
+      setCoverTone(book.coverTone);
+      setCoverMode(
+        book.coverMode ??
+          (book.customCoverDataUrl ? 'upload' : book.coverUrl ? 'catalog' : 'cloth')
+      );
+      setShowCoverOptions(false);
     }
   }, [isOpen, book]);
 
   if (!book) return null;
 
   const handleFormatChange = (nextFormat: BookFormat) => {
+    if (nextFormat === format) return;
+    // Preserve approximate percentage position when switching formats
+    const prevTotal = format === 'percent' ? 100 : Math.max(1, book.totalPages);
+    const prevPct = Math.round((book.currentPage / prevTotal) * 100);
+
     setFormat(nextFormat);
     if (nextFormat === 'audio') {
       if (provenance !== 'Library Loan') setProvenance('Audiobook');
-    } else if (provenance === 'Audiobook') {
-      setProvenance('Hardcover');
+    } else if (nextFormat === 'percent') {
+      setCurrentPctStr(String(prevPct));
+      if (provenance === 'Audiobook') setProvenance('E-Reader');
+    } else {
+      if (provenance === 'Audiobook') setProvenance('Hardcover');
+      if (!totalPagesStr && book.format !== 'percent') {
+        setTotalPagesStr(String(book.totalPages));
+      }
     }
   };
 
   const totalUnits =
-    format === 'audio'
-      ? (totalHrsStr === '' ? 0 : Number(totalHrsStr)) * 60 +
-        (totalMinsStr === '' ? 0 : Number(totalMinsStr))
-      : totalPagesStr === ''
-        ? NaN
-        : Number(totalPagesStr);
+    format === 'percent'
+      ? 100
+      : format === 'audio'
+        ? (totalHrsStr === '' ? 0 : Number(totalHrsStr)) * 60 +
+          (totalMinsStr === '' ? 0 : Number(totalMinsStr))
+        : totalPagesStr === ''
+          ? NaN
+          : Number(totalPagesStr);
 
   const currentUnits =
-    format === 'audio'
-      ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
-        (curMinsStr === '' ? 0 : Number(curMinsStr))
-      : currentPageStr === ''
+    format === 'percent'
+      ? currentPctStr === ''
         ? 0
-        : Number(currentPageStr);
+        : Number(currentPctStr)
+      : format === 'audio'
+        ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
+          (curMinsStr === '' ? 0 : Number(curMinsStr))
+        : currentPageStr === ''
+          ? 0
+          : Number(currentPageStr);
 
   const isValid =
     title.trim().length > 0 &&
@@ -122,6 +157,13 @@ export function EditBookTray({
 
   const provenanceChoices =
     format === 'audio' ? AUDIO_PROVENANCES : PAGE_PROVENANCES;
+
+  const previewCoverSrc =
+    coverMode === 'upload'
+      ? customCoverDataUrl
+      : coverMode === 'catalog'
+        ? coverUrl
+        : null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -136,6 +178,10 @@ export function EditBookTray({
       dueDate: provenance === 'Library Loan' ? dueDate : undefined,
       targetDate:
         provenance !== 'Library Loan' && targetDate ? targetDate : undefined,
+      coverMode,
+      coverUrl,
+      customCoverDataUrl,
+      coverTone,
     });
     onClose();
   };
@@ -143,25 +189,97 @@ export function EditBookTray({
   return (
     <BaseTray isOpen={isOpen} title="Edit book" onClose={onClose}>
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        <div className="books-segmented" role="tablist" aria-label="Book format" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div className="cover-summary-row">
+          <BookCoverThumb
+            title={title || book.title}
+            coverTone={coverTone}
+            coverSrc={previewCoverSrc}
+            size="md"
+          />
+          <div className="cover-summary-row__text">
+            <span className="field-label">Cover</span>
+            <span className="field-hint">
+              {coverMode === 'upload' && customCoverDataUrl
+                ? 'Your photo (device only)'
+                : coverMode === 'catalog' && coverUrl
+                  ? 'Edition cover art'
+                  : 'Plain cloth color'}
+            </span>
+          </div>
           <button
             type="button"
-            role="tab"
-            aria-selected={format === 'pages'}
-            className="books-segmented__tab"
-            onClick={() => handleFormatChange('pages')}
+            className="due-slip__edit-btn"
+            onClick={() => setShowCoverOptions((v) => !v)}
           >
-            Book (pages)
+            {showCoverOptions ? 'Done' : 'Change'}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={format === 'audio'}
-            className="books-segmented__tab"
-            onClick={() => handleFormatChange('audio')}
+        </div>
+
+        {showCoverOptions && (
+          <CoverPicker
+            title={title}
+            author={author}
+            workKey={book.workKey}
+            coverMode={coverMode}
+            coverUrl={coverUrl}
+            customCoverDataUrl={customCoverDataUrl}
+            coverTone={coverTone}
+            onChangeMode={setCoverMode}
+            onSelectCoverUrl={(url, edPages) => {
+              setCoverUrl(url);
+              setCoverMode('catalog');
+              if (edPages && format === 'pages' && !totalPagesStr) {
+                setTotalPagesStr(String(edPages));
+              }
+            }}
+            onUploadCover={(dataUrl) => setCustomCoverDataUrl(dataUrl)}
+            onClearUpload={() => {
+              setCustomCoverDataUrl(undefined);
+              setCoverMode(coverUrl ? 'catalog' : 'cloth');
+            }}
+            onSelectTone={(tone) => {
+              setCoverTone(tone);
+              setCoverMode('cloth');
+            }}
+          />
+        )}
+
+        <div className="field-group">
+          <span className="field-label">Track by</span>
+          <div
+            className="books-segmented"
+            role="tablist"
+            aria-label="Tracking format"
+            style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}
           >
-            Audiobook
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'pages'}
+              className="books-segmented__tab"
+              onClick={() => handleFormatChange('pages')}
+            >
+              Pages
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'audio'}
+              className="books-segmented__tab"
+              onClick={() => handleFormatChange('audio')}
+            >
+              Audiobook
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'percent'}
+              className="books-segmented__tab"
+              onClick={() => handleFormatChange('percent')}
+            >
+              Percent %
+            </button>
+          </div>
         </div>
 
         <ClearableInput
@@ -195,7 +313,7 @@ export function EditBookTray({
               numeric
             />
           </div>
-        ) : (
+        ) : format === 'audio' ? (
           <>
             <div className="field-group">
               <span className="field-label">Total length</span>
@@ -237,6 +355,14 @@ export function EditBookTray({
               </div>
             </div>
           </>
+        ) : (
+          <ClearableInput
+            id="edit-book-pct"
+            label="Current percent (0–100)"
+            value={currentPctStr}
+            onChange={setCurrentPctStr}
+            numeric
+          />
         )}
 
         <div className="field-group">
@@ -313,19 +439,31 @@ export function EditBookTray({
           Save changes
         </button>
 
-        <div className="tray-secondary-actions">
-          <button
-            type="button"
-            className="tray-outline-btn"
-            onClick={() => {
-              onPause(book.id);
-              onClose();
-            }}
-          >
-            {book.provenance === 'Library Loan'
-              ? 'Pause loan (keep place)'
-              : 'Pause reading'}
-          </button>
+        <div className="tray-secondary-actions tray-secondary-actions--wrap">
+          {book.status === 'reading' && (
+            <button
+              type="button"
+              className="tray-outline-btn"
+              onClick={() => {
+                onPause(book.id);
+                onClose();
+              }}
+            >
+              {book.provenance === 'Library Loan' ? 'Pause loan' : 'Pause'}
+            </button>
+          )}
+          {book.status !== 'dnf' && book.status !== 'finished' && (
+            <button
+              type="button"
+              className="tray-outline-btn"
+              onClick={() => {
+                onMarkDnf(book.id);
+                onClose();
+              }}
+            >
+              Did not finish
+            </button>
+          )}
           <button
             type="button"
             className="tray-danger-btn"

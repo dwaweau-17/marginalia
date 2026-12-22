@@ -53,6 +53,14 @@ export function LibraryDueSlip({
         </>
       );
     }
+    if (pacing.isPercent) {
+      return (
+        <>
+          {pacing.dailyTarget}%
+          <span className="due-slip__target-unit">/day</span>
+        </>
+      );
+    }
     return (
       <>
         {pacing.dailyTarget}{' '}

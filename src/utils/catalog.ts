@@ -1,0 +1,200 @@
+export interface CatalogBook {
+  key: string;
+  title: string;
+  author: string;
+  firstPublishYear?: number;
+  pageCount?: number;
+  isbn?: string;
+  coverId?: number;
+  coverUrl?: string;
+  thumbUrl?: string;
+}
+
+export interface EditionCoverOption {
+  id: string;
+  coverId: number;
+  coverUrl: string;
+  thumbUrl: string;
+  pages?: number;
+  year?: string;
+  publisher?: string;
+}
+
+export function openLibraryCoverUrl(coverId: number, size: 'S' | 'M' | 'L' = 'L'): string {
+  return `https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg`;
+}
+
+interface RawSearchDoc {
+  key?: unknown;
+  title?: unknown;
+  author_name?: unknown;
+  first_publish_year?: unknown;
+  number_of_pages_median?: unknown;
+  cover_i?: unknown;
+  isbn?: unknown;
+}
+
+export function normalizeOpenLibrarySearch(raw: unknown): CatalogBook[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const docs = (raw as { docs?: unknown }).docs;
+  if (!Array.isArray(docs)) return [];
+
+  const results: CatalogBook[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const item of docs as RawSearchDoc[]) {
+    const key = typeof item.key === 'string' ? item.key.trim() : '';
+    const title = typeof item.title === 'string' ? item.title.trim() : '';
+    if (!key || !title || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const authors = Array.isArray(item.author_name)
+      ? item.author_name.filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+      : [];
+    const author = authors.length > 0 ? authors.slice(0, 2).join(', ') : 'Unknown author';
+
+    const firstPublishYear =
+      typeof item.first_publish_year === 'number' && Number.isFinite(item.first_publish_year)
+        ? item.first_publish_year
+        : undefined;
+
+    const pageCount =
+      typeof item.number_of_pages_median === 'number' &&
+      Number.isFinite(item.number_of_pages_median) &&
+      item.number_of_pages_median >= 10
+        ? Math.round(item.number_of_pages_median)
+        : undefined;
+
+    const coverId =
+      typeof item.cover_i === 'number' && Number.isFinite(item.cover_i) && item.cover_i > 0
+        ? item.cover_i
+        : undefined;
+
+    const isbnList = Array.isArray(item.isbn)
+      ? item.isbn.filter((v): v is string => typeof v === 'string' && v.trim().length >= 10)
+      : [];
+    const isbn = isbnList.find((v) => v.length === 13) ?? isbnList[0];
+
+    results.push({
+      key,
+      title,
+      author,
+      firstPublishYear,
+      pageCount,
+      isbn,
+      coverId,
+      coverUrl: coverId ? openLibraryCoverUrl(coverId, 'L') : undefined,
+      thumbUrl: coverId ? openLibraryCoverUrl(coverId, 'M') : undefined,
+    });
+  }
+
+  return results;
+}
+
+interface RawEditionEntry {
+  key?: unknown;
+  covers?: unknown;
+  number_of_pages?: unknown;
+  publish_date?: unknown;
+  publishers?: unknown;
+}
+
+export function normalizeWorkEditions(raw: unknown): EditionCoverOption[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const entries = (raw as { entries?: unknown }).entries;
+  if (!Array.isArray(entries)) return [];
+
+  const options: EditionCoverOption[] = [];
+  const seenCoverIds = new Set<number>();
+
+  for (const entry of entries as RawEditionEntry[]) {
+    if (!Array.isArray(entry.covers)) continue;
+    const validCoverId = entry.covers.find(
+      (id): id is number => typeof id === 'number' && Number.isFinite(id) && id > 0
+    );
+    if (!validCoverId || seenCoverIds.has(validCoverId)) continue;
+    seenCoverIds.add(validCoverId);
+
+    const pages =
+      typeof entry.number_of_pages === 'number' &&
+      Number.isFinite(entry.number_of_pages) &&
+      entry.number_of_pages >= 10
+        ? Math.round(entry.number_of_pages)
+        : undefined;
+
+    const year =
+      typeof entry.publish_date === 'string' && entry.publish_date.trim()
+        ? entry.publish_date.trim()
+        : undefined;
+
+    const publisher =
+      Array.isArray(entry.publishers) &&
+      typeof entry.publishers[0] === 'string' &&
+      entry.publishers[0].trim()
+        ? entry.publishers[0].trim()
+        : undefined;
+
+    options.push({
+      id: typeof entry.key === 'string' ? entry.key : `cover-${validCoverId}`,
+      coverId: validCoverId,
+      coverUrl: openLibraryCoverUrl(validCoverId, 'L'),
+      thumbUrl: openLibraryCoverUrl(validCoverId, 'M'),
+      pages,
+      year,
+      publisher,
+    });
+
+    if (options.length >= 12) break;
+  }
+
+  return options;
+}
+
+export async function searchOpenLibrary(
+  query: string,
+  signal?: AbortSignal
+): Promise<CatalogBook[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  const params = new URLSearchParams({
+    q: trimmed,
+    limit: '8',
+    fields: 'key,title,author_name,first_publish_year,number_of_pages_median,cover_i,isbn',
+  });
+
+  const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, {
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Catalog search failed (${res.status})`);
+  }
+  const data: unknown = await res.json();
+  return normalizeOpenLibrarySearch(data);
+}
+
+export async function fetchEditionCovers(
+  options: { workKey?: string; title?: string; author?: string },
+  signal?: AbortSignal
+): Promise<EditionCoverOption[]> {
+  let workKey = options.workKey?.trim();
+
+  if (!workKey && options.title?.trim()) {
+    const q = options.author?.trim()
+      ? `${options.title.trim()} ${options.author.trim()}`
+      : options.title.trim();
+    const matches = await searchOpenLibrary(q, signal);
+    workKey = matches[0]?.key;
+  }
+
+  if (!workKey || !workKey.startsWith('/works/')) return [];
+
+  const res = await fetch(`https://openlibrary.org${workKey}/editions.json?limit=30`, {
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Edition lookup failed (${res.status})`);
+  }
+  const data: unknown = await res.json();
+  return normalizeWorkEditions(data);
+}

@@ -1,42 +1,62 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import type { Book, MarginPin } from '../../types/marginalia';
+import type { Book, MarginPin, UserShelf } from '../../types/marginalia';
 import {
   computePacing,
   formatDuration,
   formatShortDate,
-  isAudioBook,
+  formatTotalLength,
+  getBookFormat,
 } from '../../utils/pacing';
+import { BookCoverThumb, resolveBookCoverSrc } from '../common/BookCoverThumb';
 
 interface BooksRoomProps {
   ownerName: string;
+  readingCount: number;
   allBooks: Book[];
   upNextBooks: Book[];
   finishedBooks: Book[];
+  dnfBooks: Book[];
   pins: MarginPin[];
+  shelves: UserShelf[];
+  onOpenBookFolio: (bookId: string) => void;
+  onOpenAllNotes: () => void;
   onStartOrResume: (bookId: string) => void;
+  onAddShelf: (name: string) => void;
+  onDeleteShelf: (shelfId: string) => void;
   onUpdateOwnerName: (name: string) => void;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => void;
+  onLoadRichSample: () => void;
   onResetDemo: () => void;
 }
 
-type BooksTab = 'notes' | 'up-next' | 'finished';
+type ShelfTabId = 'up-next' | 'finished' | 'dnf' | string;
 
 export function BooksRoom({
   ownerName,
+  readingCount,
   allBooks,
   upNextBooks,
   finishedBooks,
+  dnfBooks,
   pins,
+  shelves,
+  onOpenBookFolio,
+  onOpenAllNotes,
   onStartOrResume,
+  onAddShelf,
+  onDeleteShelf,
   onUpdateOwnerName,
   onExportBackup,
   onImportBackup,
+  onLoadRichSample,
   onResetDemo,
 }: BooksRoomProps) {
-  const [tab, setTab] = useState<BooksTab>('notes');
+  const [activeShelf, setActiveShelf] = useState<ShelfTabId>('up-next');
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(ownerName);
+  const [isAddingShelf, setIsAddingShelf] = useState(false);
+  const [newShelfName, setNewShelfName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -52,19 +72,15 @@ export function BooksRoom({
     e.target.value = '';
   };
 
-  const bookMap = useMemo(() => {
-    const map = new Map<string, Book>();
-    for (const b of allBooks) map.set(b.id, b);
+  const pinCountByBook = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of pins) {
+      map.set(p.bookId, (map.get(p.bookId) ?? 0) + 1);
+    }
     return map;
-  }, [allBooks]);
+  }, [pins]);
 
-  const sortedPins = useMemo(
-    () =>
-      [...pins].sort(
-        (a, b) => new Date(b.pinnedAt).getTime() - new Date(a.pinnedAt).getTime()
-      ),
-    [pins]
-  );
+  const booksWithNotesCount = pinCountByBook.size;
 
   const sortedFinished = useMemo(
     () =>
@@ -76,12 +92,60 @@ export function BooksRoom({
     [finishedBooks]
   );
 
+  const sortedDnf = useMemo(
+    () =>
+      [...dnfBooks].sort(
+        (a, b) =>
+          new Date(b.dnfAt ?? b.startedAt).getTime() -
+          new Date(a.dnfAt ?? a.startedAt).getTime()
+      ),
+    [dnfBooks]
+  );
+
+  const activeCustomShelf = shelves.find((s) => s.id === activeShelf);
+  const resolvedShelf: ShelfTabId =
+    activeShelf === 'up-next' ||
+    activeShelf === 'finished' ||
+    activeShelf === 'dnf' ||
+    activeCustomShelf
+      ? activeShelf
+      : 'up-next';
+
+  const customShelfBooks = useMemo(() => {
+    if (!activeCustomShelf) return [];
+    return allBooks.filter((b) => b.shelfIds?.includes(activeCustomShelf.id));
+  }, [allBooks, activeCustomShelf]);
+
   const handleSaveName = (e: FormEvent) => {
     e.preventDefault();
     if (draftName.trim()) {
       onUpdateOwnerName(draftName.trim());
     }
     setIsEditingName(false);
+  };
+
+  const handleCreateShelf = (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = newShelfName.trim();
+    if (cleaned) {
+      onAddShelf(cleaned);
+    }
+    setNewShelfName('');
+    setIsAddingShelf(false);
+  };
+
+  const formatBookMeta = (book: Book, showProgress = false) => {
+    const fmt = getBookFormat(book);
+    if (!showProgress) {
+      return `${book.author} · ${formatTotalLength(book)}`;
+    }
+    if (fmt === 'audio') {
+      return `${book.author} · ${formatDuration(book.currentPage)} of ${formatDuration(book.totalPages)}`;
+    }
+    if (fmt === 'percent') {
+      return `${book.author} · ${book.currentPage}%`;
+    }
+    return `${book.author} · Page ${book.currentPage} of ${book.totalPages}`;
   };
 
   return (
@@ -124,114 +188,155 @@ export function BooksRoom({
 
         <div className="profile-card__stats tabular-nums">
           <div>
-            <span className="profile-card__stat-val">{pins.length}</span>
-            <span className="profile-card__stat-lbl">Notes</span>
-          </div>
-          <div>
-            <span className="profile-card__stat-val">{upNextBooks.length}</span>
-            <span className="profile-card__stat-lbl">Up Next</span>
+            <span className="profile-card__stat-val">{readingCount}</span>
+            <span className="profile-card__stat-lbl">Reading</span>
           </div>
           <div>
             <span className="profile-card__stat-val">{finishedBooks.length}</span>
             <span className="profile-card__stat-lbl">Finished</span>
           </div>
+          <div>
+            <span className="profile-card__stat-val">{pins.length}</span>
+            <span className="profile-card__stat-lbl">Notes</span>
+          </div>
         </div>
       </section>
 
-      <div className="books-segmented" role="tablist" aria-label="Books sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'notes'}
-          className="books-segmented__tab tabular-nums"
-          onClick={() => setTab('notes')}
-        >
-          Notes ({pins.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'up-next'}
-          className="books-segmented__tab tabular-nums"
-          onClick={() => setTab('up-next')}
-        >
-          Up Next ({upNextBooks.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'finished'}
-          className="books-segmented__tab tabular-nums"
-          onClick={() => setTab('finished')}
-        >
-          Finished ({finishedBooks.length})
-        </button>
+      {/* Dedicated Notes & Quotes entry — intentionally distinct from book shelves */}
+      <button
+        type="button"
+        className={`notes-hub-card ${pins.length === 0 ? 'notes-hub-card--quiet' : ''}`}
+        onClick={onOpenAllNotes}
+        data-testid="books-all-notes-btn"
+      >
+        <span className="notes-hub-card__left">
+          <span className="notes-hub-card__icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 3h12v18l-6-4-6 4V3Z" />
+            </svg>
+          </span>
+          <span className="notes-hub-card__text">
+            <span className="notes-hub-card__title">Notes & quotes</span>
+            <span className="notes-hub-card__meta tabular-nums">
+              {pins.length === 0
+                ? 'None yet · pin a thought while reading'
+                : `${pins.length} saved across ${booksWithNotesCount} ${
+                    booksWithNotesCount === 1 ? 'book' : 'books'
+                  }`}
+            </span>
+          </span>
+        </span>
+        <span className="club-bridge-btn__right">
+          <span>Browse</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </span>
+      </button>
+
+      {/* Extensible Shelf Strip (strictly book shelves: Up Next, Finished, DNF, custom) */}
+      <div className="shelf-strip-wrap">
+        <div className="shelf-strip" role="tablist" aria-label="Book shelves">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={resolvedShelf === 'up-next'}
+            className="shelf-pill tabular-nums"
+            onClick={() => setActiveShelf('up-next')}
+          >
+            Up Next ({upNextBooks.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={resolvedShelf === 'finished'}
+            className="shelf-pill tabular-nums"
+            onClick={() => setActiveShelf('finished')}
+          >
+            Finished ({finishedBooks.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={resolvedShelf === 'dnf'}
+            className="shelf-pill tabular-nums"
+            onClick={() => setActiveShelf('dnf')}
+          >
+            DNF ({dnfBooks.length})
+          </button>
+          {shelves.map((shelf) => {
+            const count = allBooks.filter((b) => b.shelfIds?.includes(shelf.id)).length;
+            return (
+              <button
+                key={shelf.id}
+                type="button"
+                role="tab"
+                aria-selected={resolvedShelf === shelf.id}
+                className="shelf-pill tabular-nums"
+                onClick={() => setActiveShelf(shelf.id)}
+              >
+                {shelf.name} ({count})
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="shelf-pill shelf-pill--add"
+            onClick={() => setIsAddingShelf((v) => !v)}
+            aria-expanded={isAddingShelf}
+          >
+            + Shelf
+          </button>
+        </div>
+
+        {isAddingShelf && (
+          <form className="shelf-add-form" onSubmit={handleCreateShelf}>
+            <input
+              type="text"
+              className="field-input"
+              style={{ height: '38px', fontSize: '0.86rem' }}
+              value={newShelfName}
+              onChange={(e) => setNewShelfName(e.target.value)}
+              placeholder="Shelf name (e.g. Favorites, Winter)"
+              aria-label="New shelf name"
+              autoFocus
+            />
+            <button type="submit" className="profile-card__save-btn" style={{ height: '38px', padding: '0 14px' }}>
+              Add
+            </button>
+          </form>
+        )}
       </div>
 
-      {tab === 'notes' && (
-        <section className="ledger-list" aria-label="Saved notes and quotes">
-          {sortedPins.length === 0 ? (
-            <div className="club-card">
-              <p className="club-card__book">
-                No notes yet. Use “Pin note” while reading to save a quote or thought.
-              </p>
-            </div>
-          ) : (
-            sortedPins.map((pin) => {
-              const book = bookMap.get(pin.bookId);
-              const audio = book ? isAudioBook(book) : false;
-              return (
-                <article key={pin.id} className="ledger-entry">
-                  <div className="ledger-entry__top">
-                    <span className="ledger-entry__tag">
-                      {pin.kind === 'quote' ? 'Quote' : 'Note'}
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span className="anchor-badge tabular-nums">
-                        {pin.percent}% ·{' '}
-                        {audio ? formatDuration(pin.page) : `p. ${pin.page}`}
-                      </span>
-                      <span className="ledger-entry__date tabular-nums">
-                        {formatShortDate(pin.pinnedAt)}
-                      </span>
-                    </div>
-                  </div>
-                  <h3 className="ledger-entry__title">
-                    {book?.title ?? 'Untitled'}
-                  </h3>
-                  <p className="ledger-entry__quote">{pin.text}</p>
-                </article>
-              );
-            })
-          )}
-        </section>
-      )}
-
-      {tab === 'up-next' && (
+      {resolvedShelf === 'up-next' && (
         <section className="tbr-list" aria-label="Books to read next">
           {upNextBooks.length === 0 ? (
             <div className="club-card">
-              <p className="club-card__book">Your Up Next list is empty.</p>
+              <p className="club-card__book">Your Up Next shelf is empty.</p>
             </div>
           ) : (
             upNextBooks.map((book) => {
               const isPaused = book.status === 'paused';
-              const audio = isAudioBook(book);
+              const audio = getBookFormat(book) === 'audio';
               const { percent } = computePacing(book);
-              const progressMeta = isPaused
-                ? audio
-                  ? `${formatDuration(book.currentPage)} of ${formatDuration(book.totalPages)}`
-                  : `Page ${book.currentPage} of ${book.totalPages}`
-                : audio
-                  ? formatDuration(book.totalPages)
-                  : `${book.totalPages} pp`;
+              const noteCount = pinCountByBook.get(book.id) ?? 0;
 
               return (
-                <article key={book.id} className="tbr-item">
+                <article
+                  key={book.id}
+                  className="tbr-item tbr-item--clickable"
+                  onClick={() => onOpenBookFolio(book.id)}
+                >
+                  <BookCoverThumb
+                    title={book.title}
+                    coverTone={book.coverTone}
+                    coverSrc={resolveBookCoverSrc(book)}
+                    size="sm"
+                  />
                   <div className="tbr-item__info">
                     <h3 className="tbr-item__title">{book.title}</h3>
                     <p className="tbr-item__meta tabular-nums">
-                      {book.author} · {progressMeta}
+                      {formatBookMeta(book, isPaused)}
                     </p>
                     <div className="tbr-item__badges">
                       {isPaused && (
@@ -244,12 +349,20 @@ export function BooksRoom({
                           ? 'Library · Audio'
                           : book.provenance}
                       </span>
+                      {noteCount > 0 && (
+                        <span className="copy-badge tabular-nums">
+                          {noteCount} {noteCount === 1 ? 'note' : 'notes'}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button
                     type="button"
                     className="tbr-item__btn"
-                    onClick={() => onStartOrResume(book.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStartOrResume(book.id);
+                    }}
                   >
                     {isPaused ? 'Resume' : 'Start'}
                   </button>
@@ -260,7 +373,7 @@ export function BooksRoom({
         </section>
       )}
 
-      {tab === 'finished' && (
+      {resolvedShelf === 'finished' && (
         <section className="ledger-list" aria-label="Finished books">
           {sortedFinished.length === 0 ? (
             <div className="club-card">
@@ -268,24 +381,43 @@ export function BooksRoom({
             </div>
           ) : (
             sortedFinished.map((book) => {
-              const audio = isAudioBook(book);
+              const audio = getBookFormat(book) === 'audio';
+              const noteCount = pinCountByBook.get(book.id) ?? 0;
               return (
-                <article key={book.id} className="ledger-entry">
-                  <div className="ledger-entry__top">
-                    <span className="copy-badge">
-                      {audio && book.provenance === 'Library Loan'
-                        ? 'Library · Audio'
-                        : book.provenance}
-                    </span>
-                    <span className="ledger-entry__date tabular-nums">
-                      {formatShortDate(book.finishedAt ?? book.startedAt)}
-                    </span>
+                <article
+                  key={book.id}
+                  className="ledger-entry ledger-entry--clickable"
+                  onClick={() => onOpenBookFolio(book.id)}
+                >
+                  <div className="ledger-entry__book-row">
+                    <BookCoverThumb
+                      title={book.title}
+                      coverTone={book.coverTone}
+                      coverSrc={resolveBookCoverSrc(book)}
+                      size="sm"
+                    />
+                    <div className="tbr-item__info">
+                      <div className="ledger-entry__top">
+                        <span className="copy-badge">
+                          {audio && book.provenance === 'Library Loan'
+                            ? 'Library · Audio'
+                            : book.provenance}
+                        </span>
+                        <span className="ledger-entry__date tabular-nums">
+                          {formatShortDate(book.finishedAt ?? book.startedAt)}
+                        </span>
+                      </div>
+                      <h3 className="ledger-entry__title" style={{ marginTop: '4px' }}>
+                        {book.title}
+                      </h3>
+                      <p className="ledger-entry__meta tabular-nums">
+                        {book.author} · {formatTotalLength(book)}
+                        {noteCount > 0
+                          ? ` · ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`
+                          : ''}
+                      </p>
+                    </div>
                   </div>
-                  <h3 className="ledger-entry__title">{book.title}</h3>
-                  <p className="ledger-entry__meta tabular-nums">
-                    {book.author} ·{' '}
-                    {audio ? formatDuration(book.totalPages) : `${book.totalPages} pp`}
-                  </p>
                   {book.finalImpression && (
                     <p className="ledger-entry__impression">
                       “{book.finalImpression}”
@@ -298,30 +430,153 @@ export function BooksRoom({
         </section>
       )}
 
+      {resolvedShelf === 'dnf' && (
+        <section className="tbr-list" aria-label="Did not finish books">
+          {sortedDnf.length === 0 ? (
+            <div className="club-card">
+              <p className="club-card__book">
+                No books here. You can move any book to Did Not Finish from Edit book without losing your notes.
+              </p>
+            </div>
+          ) : (
+            sortedDnf.map((book) => {
+              const { percent } = computePacing(book);
+              const noteCount = pinCountByBook.get(book.id) ?? 0;
+              return (
+                <article
+                  key={book.id}
+                  className="tbr-item tbr-item--clickable"
+                  onClick={() => onOpenBookFolio(book.id)}
+                >
+                  <BookCoverThumb
+                    title={book.title}
+                    coverTone={book.coverTone}
+                    coverSrc={resolveBookCoverSrc(book)}
+                    size="sm"
+                  />
+                  <div className="tbr-item__info">
+                    <h3 className="tbr-item__title">{book.title}</h3>
+                    <p className="tbr-item__meta tabular-nums">
+                      Stopped at {percent}% · {book.author}
+                    </p>
+                    {book.finalImpression && (
+                      <p className="ledger-entry__impression" style={{ margin: '2px 0 4px' }}>
+                        “{book.finalImpression}”
+                      </p>
+                    )}
+                    {noteCount > 0 && (
+                      <div className="tbr-item__badges">
+                        <span className="copy-badge tabular-nums">
+                          {noteCount} {noteCount === 1 ? 'note' : 'notes'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="tbr-item__btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStartOrResume(book.id);
+                    }}
+                  >
+                    Resume
+                  </button>
+                </article>
+              );
+            })
+          )}
+        </section>
+      )}
+
+      {activeCustomShelf && (
+        <section className="tbr-list" aria-label={`${activeCustomShelf.name} shelf`}>
+          <div className="section-heading" style={{ marginBottom: 0 }}>
+            <span className="field-hint">
+              Assign books to “{activeCustomShelf.name}” from any book’s detail sheet.
+            </span>
+            <button
+              type="button"
+              className="pin-card-action pin-card-action--danger"
+              onClick={() => {
+                onDeleteShelf(activeCustomShelf.id);
+                setActiveShelf('up-next');
+              }}
+            >
+              Remove shelf
+            </button>
+          </div>
+          {customShelfBooks.length === 0 ? (
+            <div className="club-card">
+              <p className="club-card__book">No books on this shelf yet.</p>
+            </div>
+          ) : (
+            customShelfBooks.map((book) => {
+              const noteCount = pinCountByBook.get(book.id) ?? 0;
+              return (
+                <article
+                  key={book.id}
+                  className="tbr-item tbr-item--clickable"
+                  onClick={() => onOpenBookFolio(book.id)}
+                >
+                  <BookCoverThumb
+                    title={book.title}
+                    coverTone={book.coverTone}
+                    coverSrc={resolveBookCoverSrc(book)}
+                    size="sm"
+                  />
+                  <div className="tbr-item__info">
+                    <h3 className="tbr-item__title">{book.title}</h3>
+                    <p className="tbr-item__meta tabular-nums">
+                      {book.author} · {formatTotalLength(book)}
+                      {noteCount > 0
+                        ? ` · ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`
+                        : ''}
+                    </p>
+                  </div>
+                  <span className="search-result-btn__status">Open ›</span>
+                </article>
+              );
+            })
+          )}
+        </section>
+      )}
+
       <div className="books-footer">
-        <button
-          type="button"
-          className="books-reset-btn"
-          onClick={onExportBackup}
-        >
-          Export backup
-        </button>
-        <span className="books-footer__sep" aria-hidden="true">·</span>
-        <button
-          type="button"
-          className="books-reset-btn"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          Import backup
-        </button>
-        <span className="books-footer__sep" aria-hidden="true">·</span>
-        <button
-          type="button"
-          className="books-reset-btn"
-          onClick={onResetDemo}
-        >
-          Reset sample data
-        </button>
+        <div className="books-footer__row">
+          <button
+            type="button"
+            className="books-reset-btn"
+            onClick={onExportBackup}
+          >
+            Export backup
+          </button>
+          <span className="books-footer__sep" aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="books-reset-btn"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Import backup
+          </button>
+        </div>
+        <div className="books-footer__row">
+          <button
+            type="button"
+            className="books-reset-btn"
+            onClick={onLoadRichSample}
+          >
+            Load heavy sample
+          </button>
+          <span className="books-footer__sep" aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="books-reset-btn"
+            onClick={onResetDemo}
+          >
+            Reset sample data
+          </button>
+        </div>
         <input
           ref={fileInputRef}
           type="file"

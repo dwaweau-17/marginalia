@@ -821,3 +821,86 @@
   color: var(--ink-secondary);
   margin: 0 0 16px;
 }
+
+
+/* ==========================================================================
+   Stage 1B — Cover Art Hero Variant & Clickable Last Note Card
+   ========================================================================== */
+
+.book-hero-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.book-hero--art {
+  cursor: pointer;
+}
+
+.book-hero--art .book-hero__cover {
+  padding: 16px 14px 14px 20px;
+}
+
+.book-hero__art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.book-hero__art-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.08) 0%,
+    rgba(0, 0, 0, 0) 48%,
+    rgba(0, 0, 0, 0.45) 100%
+  );
+  pointer-events: none;
+}
+
+.book-hero--art .book-hero__spine {
+  z-index: 2;
+  background-color: rgba(0, 0, 0, 0.24);
+}
+
+.book-hero-caption {
+  text-align: center;
+  max-width: 260px;
+  padding: 0 6px;
+}
+
+.book-hero-caption__title {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  margin: 0;
+  line-height: 1.22;
+}
+
+.book-hero-caption__author {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+  margin: 2px 0 0;
+}
+
+.last-note-card--btn {
+  width: 100%;
+  text-align: left;
+  transition: border-color 160ms ease, transform 140ms ease;
+}
+
+.last-note-card--btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.last-note-card--btn:active {
+  transform: scale(0.99);
+}

@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type RoomId = 'clubs' | 'reading' | 'books' | 'search';
 
-export type BookFormat = 'pages' | 'audio';
+export type BookFormat = 'pages' | 'audio' | 'percent';
 
 export type Provenance =
   | 'Library Loan'
@@ -11,19 +11,26 @@ export type Provenance =
   | 'E-Reader'
   | 'Audiobook';
 
-export type BookStatus = 'reading' | 'paused' | 'tbr' | 'finished';
+export type BookStatus = 'reading' | 'paused' | 'tbr' | 'finished' | 'dnf';
 
 export type CoverTone = 'terracotta' | 'slate' | 'olive' | 'plum' | 'ochre' | 'charcoal';
+
+export type CoverMode = 'cloth' | 'catalog' | 'upload';
+
+export interface UserShelf {
+  id: string;
+  name: string;
+}
 
 export interface Book {
   id: string;
   title: string;
   author: string;
-  /** 'pages' (default) or 'audio' (totalPages/currentPage store total/current minutes) */
+  /** 'pages' (default), 'audio' (stored in minutes), or 'percent' (0–100 directly) */
   format?: BookFormat;
-  /** Total pages (when format='pages') or total minutes (when format='audio') */
+  /** Total pages ('pages'), total minutes ('audio'), or 100 ('percent') */
   totalPages: number;
-  /** Current page (when format='pages') or current minutes (when format='audio') */
+  /** Current page ('pages'), current minutes ('audio'), or current % ('percent') */
   currentPage: number;
   provenance: Provenance;
   status: BookStatus;
@@ -32,9 +39,22 @@ export interface Book {
   /** Optional local calendar date YYYY-MM-DD "Read by" target for non-library books */
   targetDate?: string;
   coverTone: CoverTone;
+  /** Which cover display mode is active: catalog art, private local photo, or cloth color */
+  coverMode?: CoverMode;
+  /** Selected edition cover URL from catalog search (e.g., Open Library) */
+  coverUrl?: string;
+  /** Private local compressed photo data URL (never synced or shared publicly) */
+  customCoverDataUrl?: string;
+  /** Canonical work key from catalog (e.g., "/works/OL...") for cross-edition matching */
+  workKey?: string;
+  /** Optional ISBN from catalog search */
+  isbn?: string;
+  /** Custom user shelf IDs this book belongs to */
+  shelfIds?: string[];
   startedAt: string;
   pausedAt?: string;
   finishedAt?: string;
+  dnfAt?: string;
   finalImpression?: string;
 }
 
@@ -50,8 +70,9 @@ export interface ReadingSession {
 export interface MarginPin {
   id: string;
   bookId: string;
-  /** Page number for print/e-book, or timestamp in minutes for audiobook */
+  /** Page number ('pages'), timestamp in minutes ('audio'), or percent ('percent') */
   page: number;
+  /** Always synchronized with page/totalPages (0–100) for edition-safe anchoring */
   percent: number;
   text: string;
   kind: 'quote' | 'note';
@@ -80,8 +101,40 @@ export interface ClubNote {
   postedAt: string;
 }
 
+export interface StackNote {
+  id: string;
+  /** Edition-independent percentage progress (0–100) used for unlock gating */
+  percent: number;
+  chapter?: string;
+  kind: 'note' | 'quote';
+  text: string;
+}
+
+export interface StackCopy {
+  id: string;
+  /** Canonical catalog work key (optional) + title/author for matching */
+  workKey?: string;
+  bookTitle: string;
+  bookAuthor: string;
+  defaultPages: number;
+  readerLabel: string;
+  readerInitials: string;
+  /** Quiet 1-line note about the copy (zero ratings or scores) */
+  copyNote: string;
+  coverTone: CoverTone;
+  notes: StackNote[];
+}
+
+export interface StackLoan {
+  copyId: string;
+  bookId: string;
+  checkedOutAt: string;
+  /** Local YYYY-MM-DD date when the borrowed annotated copy returns to The Stacks */
+  dueAt: string;
+}
+
 export interface MarginaliaState {
-  version: 4;
+  version: 5;
   theme: ThemeMode;
   ownerName: string;
   activeBookId: string;
@@ -90,4 +143,6 @@ export interface MarginaliaState {
   pins: MarginPin[];
   clubs: Club[];
   clubNotes: ClubNote[];
+  shelves: UserShelf[];
+  stackLoans: StackLoan[];
 }

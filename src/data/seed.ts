@@ -9,7 +9,7 @@ function daysAgoIso(days: number): string {
 
 export function createSeedState(): MarginaliaState {
   return {
-    version: 4,
+    version: 5,
     theme: 'light',
     ownerName: 'Clara Vance',
     activeBookId: 'book-shadow-wind',
@@ -18,6 +18,7 @@ export function createSeedState(): MarginaliaState {
         id: 'book-shadow-wind',
         title: 'The Shadow of the Wind',
         author: 'Carlos Ruiz Zafón',
+        workKey: '/works/OL1807587W',
         totalPages: 487,
         currentPage: 184, // 38%
         provenance: 'Library Loan',
@@ -30,6 +31,7 @@ export function createSeedState(): MarginaliaState {
         id: 'book-piranesi',
         title: 'Piranesi',
         author: 'Susanna Clarke',
+        workKey: '/works/OL20881964W',
         totalPages: 245,
         currentPage: 162, // 66%
         provenance: 'Hardcover',
@@ -41,6 +43,7 @@ export function createSeedState(): MarginaliaState {
         id: 'book-left-hand',
         title: 'The Left Hand of Darkness',
         author: 'Ursula K. Le Guin',
+        workKey: '/works/OL59863W',
         totalPages: 304,
         currentPage: 256, // 84%
         provenance: 'Library Loan',
@@ -53,6 +56,7 @@ export function createSeedState(): MarginaliaState {
         id: 'book-invisible-cities',
         title: 'Invisible Cities',
         author: 'Italo Calvino',
+        workKey: '/works/OL15808W',
         totalPages: 165,
         currentPage: 0,
         provenance: 'Paperback',
@@ -243,5 +247,7 @@ export function createSeedState(): MarginaliaState {
         postedAt: daysAgoIso(1),
       },
     ],
+    shelves: [],
+    stackLoans: [],
   };
 }

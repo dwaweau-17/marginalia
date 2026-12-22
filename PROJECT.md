@@ -1,11 +1,11 @@
-# Marginalia — Current Project State (Post-Stage 1A)
+# Marginalia — Current Project State (Stage 1B Complete)
 
 > **Historical specs:** The original Stage 1A prompt is archived at [docs/stage-1a-spec.md](docs/stage-1a-spec.md). Real-device mobile dogfooding notes are in [mobile-notes](mobile-notes).
 
 ## Live Deployment & Local Dev
 - **Live Offline PWA:** https://dwaweau-17.github.io/marginalia/ (GitHub Pages via `.github/workflows/deploy.yml`; auto-deploys on push to `main`).
-- **Stack:** Vite 6 + React 19 + TypeScript + vanilla CSS custom properties (zero UI frameworks, zero backend in Stage 1A).
-- **Windows Dev Note:** Invoke `npm.cmd` (PowerShell script execution policy blocks `npm.ps1`). Dev server binds to LAN (`host: true`, port `5173`).
+- **Stack:** Vite 6 + React 19 + TypeScript + vanilla CSS custom properties + Vitest (zero UI frameworks, zero backend in Stage 1A/1B).
+- **Windows Dev Note:** Invoke `npm.cmd` (PowerShell script execution policy blocks `npm.ps1`). Dev server binds to LAN (`host: true`, port `5173`). Run `npm.cmd test` for Vitest unit tests and `npm.cmd run build` for `tsc -b && vite build`.
 
 ---
 
@@ -19,44 +19,46 @@
   - **Primary Accent:** Muted archival slate-blue (`#34597B` light / `#6D9DC5` dark) on bright cool-white surfaces (`#F3F5F7` canvas, `#FFFFFF` cards, `#161B22` ink) in light mode, and `#16181C` / `#202329` in dark mode.
   - **Never rely on hue alone for status:** The 3-tier library due slip pairs color with visual weight—`> 5 days` (thin top line + outlined stamp), `3–5 days` (medium amber top bar + tinted stamp), `<= 2 days` (full frame + thick top bar + solid filled stamp with clock SVG).
   - **No meaningless decorative color bars** on list cards.
-  - **Dark PWA Launch Splash:** `manifest.webmanifest` uses `#16181C` plus an inline pre-paint `<style>`/`<script>` in `index.html` so reopening in dark mode in bed never flashes bright white.
+  - **Dark PWA Launch Splash:** `manifest.webmanifest` uses `#16181C` plus an inline pre-paint `<style>`/`<script>` in `index.html` (reading `marginalia_stage1b_v5` / `v4` / `v3`) so reopening in dark mode in bed never flashes bright white.
 - **Typography:** `Newsreader` (headings/titles), `Inter` (`tabular-nums`, body/controls), `Caveat` (margin notes/quotes/signature).
 
 ---
 
-## Current Architecture & Implemented Capabilities (Stage 1A Complete)
+## Current Architecture & Implemented Capabilities (Stage 1B Complete)
 
 ### 4-Tab Bottom Navigation (`Reading · Books · Clubs · Search`)
 1. **Reading** (`src/components/reading/` — default home tab, slot 1):
-   - Clothbound hero book card with peeking stack edges, horizontal cover swipe + directional slide animation, and thumb-zone `‹ ••• 1/3 ⇅ ›` switcher & reorder sheet.
+   - Tactile hero book card supporting **3-way covers** (catalog edition cover art, private device-only compressed photo upload, or clothbound color), graceful offline fallback, horizontal cover swipe + directional slide animation, and thumb-zone `‹ ••• 1/3 ⇅ ›` switcher & reorder sheet.
    - Bookmark ribbon hidden at `0%` and synced to `%` once started.
-   - Fixed-position **Log session** and **Pin note** buttons directly beneath the book hero (consistent vertical muscle memory across all book types).
-   - Debossed progress bar with clean `25% / 50% / 75%` marks (supports both **pages** and **audiobook duration** `4h 15m of 16h 10m`).
+   - Fixed-position **Log session** and **Pin note** buttons directly beneath the book hero.
+   - Debossed progress bar with clean `25% / 50% / 75%` marks supporting **pages**, **audiobook duration** (`4h 15m of 16h 10m`), and **percentage (`%`)** tracking.
    - 3-tier **Library Due Slip** (`Pause loan` keeps exact progress and moves book to `Books → Up Next`) + optional calm **Read by** personal target date for non-library books.
-   - Unified **Last note / Last quote** card synced from both `Log session` and `Pin note`.
-   - 1-tap club bridge pill jumping straight to the active book's club.
+   - Tappable **Last note / Last quote** card (and tappable book hero) opening that book's **Book Folio** in 1 tap.
+   - 1-tap **Borrowed copy** bridge pill (when a copy from The Stacks is checked out) and **Club** bridge pill.
+   - Calm **Finished** completion tray when logging reaches 100% (optional closing thought + quick link to revisit your notes).
 2. **Books** (`src/components/books/`):
-   - Editable `Caveat` signature summary + 3 segmented views: **`Notes`** (saved quotes/margin notes), **`Up Next`** (paused loans with `Paused · X%` + `Resume`, plus TBR books with `Start`), and **`Finished`**.
-   - Footer controls: **Export backup** (JSON download), **Import backup** (JSON restore), and **Reset sample data**.
-3. **Clubs** (`src/components/clubs/` — Stage 1A lightweight mock):
-   - Local reading circles with edition-safe **`% · Ch.`** anchors that blur notes past the reader's `%` progress and unlock automatically as sessions are logged.
-   - Local `New club` mock tray.
+   - Editable `Caveat` signature summary (`Reading · Finished · Notes` counts).
+   - Dedicated **`Notes & quotes`** entry card cleanly separated from book shelves, opening the full cross-book **All Notes** tray (search, `All / Notes / Quotes`, `Recent / By book`, book filter, author summary, and delete).
+   - Scrollable **Shelf Strip** strictly for shelves: **`Up Next`** (paused loans + TBR), **`Finished`**, **`DNF`** (Did Not Finish), plus user-created **custom shelves (`+ Shelf`)**.
+   - Tapping any book opens its **Book Folio** (`BookFolioTray.tsx`): all notes/quotes for that book with search, filter, inline edit/delete, custom shelf assignment, session log, editable closing thought, and linked borrowed Stack copy.
+   - Footer tools: **Export backup** / **Import backup** (v3/v4/v5 compatible JSON), **Load heavy sample** (26 books, 43 notes, audiobooks, `%` tracking, DNF, custom shelves), and **Reset sample data**.
+3. **Clubs & The Stacks** (`src/components/clubs/` — local Stage 1B prototype):
+   - **`Clubs`**: Local reading circles with edition-safe **`% · Ch.`** anchors that blur notes past the reader's `%` progress and unlock automatically as sessions are logged, plus local `New` club tray.
+   - **`The Stacks`**: Local interactive prototype of unrated, lendable annotated copies (`src/data/stacksCatalog.ts`) with 14-day loan windows, `"Pick one for me"` random checkout, early return, and `%`-gated unlocking synced live to your `Reading` progress.
 4. **Search** (`src/components/search/`):
-   - Instant local search across all books and saved notes/quotes.
-   - Thumb-reachable **Add a book** button (pre-fills title from query).
-   - Tap-active-**Search**-tab-to-focus (Spotify/Apple Music pattern): first tap opens Search cleanly; tapping Search again while active focuses the input and opens the mobile keyboard. Re-tapping any active tab scrolls it smoothly to the top.
+   - Instant local search across your books, notes/quotes, and matching annotated copies in The Stacks.
+   - Live debounced **Open Library catalog search** (`src/utils/catalog.ts`) with cover thumbnails, median page counts, canonical `workKey`/`isbn`, `"In library"` indicators, and clean offline fallback.
+   - Pre-filled **Add a book** tray supporting `Start reading` vs. `Add to Up Next`, `Pages / Audiobook / Percent %`, and 3-way cover selection (`Edition art` picker from Open Library editions, `My photo` compressed private upload, or `Plain color`).
+   - Tap-active-**Search**-tab-to-focus; re-tapping any active tab scrolls smoothly to the top.
 
-### Core Ergonomics & Persistence
-- **Unified Note Composer** (`src/components/trays/NoteComposer.tsx`): Identical `Note` / `Quote` + ruled `Caveat` UI shared by both `Log session` and `Pin note`, writing to one unified `pins` store.
-- **Fast Logging:** `Log session` uses `To page` (or `Hours / Minutes` for audiobooks) only, starts empty with auto-focus on open, and assumes reading from the last logged position.
-- **Add / Edit / Reorder Books:** Auto-assigned preset cover color (no color picker), full `44px` date inputs, book editing, pausing/resuming, deletion, and active reading-order management.
-- **Mobile & Offline PWA:** `interactive-widget=resizes-content`, one-tap clear (`×`) on fields, Android edge-back gesture handled via `history.pushState`/`popstate`, `localStorage` persistence (`marginalia_stage1a_v4`), and auto-precached offline service worker (`public/sw.js` + Vite build plugin).
+### Core Ergonomics, Persistence & Testing
+- **Progress Anchor Invariant (`src/utils/pacing.ts`):** Changing a book's total length or switching between `Pages`, `Audiobook`, and `Percent %` automatically reconciles every saved note's `page` and `percent` via `reconcilePinsForBookEdit` so anchors never drift out of sync.
+- **Mobile & Offline PWA:** `interactive-widget=resizes-content`, one-tap clear (`×`), Android edge-back gesture via `history.pushState`/`popstate`, `localStorage` persistence (`marginalia_stage1b_v5` with automatic migration from `v4` & `v3`), and auto-precached service worker (`public/sw.js` caching app assets, Google Fonts, and fetched Open Library covers).
+- **Unit Tests (Vitest):** 16 tests covering `pacing.ts` (all 3 formats, due tiers, pin reconciliation, `%` unlocking), `storage.ts` (v3/v4→v5 migration, backup validation), `catalog.ts` (Open Library search & edition normalization), and `stacksCatalog.ts`.
 
 ---
 
-## Parked Ideas & Direction for Stage 1B / Phase 2+
-- **Real Book Search & Covers:** Replace random cloth colors with real cover art & metadata lookup inside the **Search** tab (removing manual page-count entry).
-- **The Stacks (Publicly Lendable Annotated Copies):** Readers (or clubs) can optionally make an annotated copy public; searching a title randomly surfaces unrated annotated copies to "check out" for a limited loan window so borrowers experience another reader's marginalia unlocking as they read.
-- **Notes / Marginalia Scaling:** Keep notes as a single source of truth (`pins` linked by `bookId`) while designing how cross-book notes vs. per-book note views scale for heavy annotators without making the app feel empty for non-note-takers.
-- **Heavy-Library Stress Testing:** Add a switchable rich sample backup (25+ finished books, 40+ notes) to test long-list browsing, filtering, and scaling before committing to final layouts.
-- **Unit Testing:** Add Vitest coverage for pure logic (`src/utils/pacing.ts`, backup/storage hydration, `%` unlock gating) as Stage 1B expands.
+## Next Horizon (Stage 2+ — Backend, Shared Reading & Safety)
+- **Local-First Sync Seam & Optional Sign-In:** Move storage behind a repository + offline outbox queue (Supabase Postgres + Auth + RLS recommended), keeping zero-login local mode working offline.
+- **Live Private Micro-Clubs (2–10 Readers) & Live Stacks:** True server-side `%` spoiler gating (future notes never sent over the wire), private invite codes, Quiet Mutual Keep-in-Touch (opt-in 72h double-blind post-read connect with no DMs during reading), and live opt-in Stacks publishing/checkout.
+- **Trust, Safety & Age Guardrails:** Plain-text-only public notes (no HTML/links), fair-use quote caps, private-by-default pre-publish review + instant unpublish, 1-tap report/flag-spoiler with auto-quarantine, personal uploaded covers kept strictly device-local, 13+ minimum age floor for accounts, no external contact sharing for under-18s, age-tiered public spaces, and mature content filtering.

@@ -32,6 +32,7 @@
       (function () {
         try {
           var raw =
+            localStorage.getItem('marginalia_stage1b_v5') ||
             localStorage.getItem('marginalia_stage1a_v4') ||
             localStorage.getItem('marginalia_stage1a_v3');
           if (raw) {

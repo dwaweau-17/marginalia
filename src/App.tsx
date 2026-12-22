@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Book, RoomId } from './types/marginalia';
+import type { Book, RoomId, StackCopy } from './types/marginalia';
 import { useMarginaliaStore } from './hooks/useMarginaliaStore';
 import { parseBackupState } from './utils/storage';
-import { formatDuration, isAudioBook, toLocalDateISO } from './utils/pacing';
+import { formatPosition, toLocalDateISO } from './utils/pacing';
+import type { CatalogBook } from './utils/catalog';
+import {
+  doesStackCopyMatchBook,
+  getStackCopyById,
+  LOCAL_STACK_COPIES,
+} from './data/stacksCatalog';
+import { createRichSampleState } from './data/richSeed';
 import { TopHeader } from './components/shell/TopHeader';
 import { RoomPager, type RoomPagerHandle } from './components/shell/RoomPager';
 import { BottomBar } from './components/shell/BottomBar';
@@ -16,6 +23,9 @@ import { AddBookTray } from './components/trays/AddBookTray';
 import { EditBookTray } from './components/trays/EditBookTray';
 import { ReorderBooksTray } from './components/trays/ReorderBooksTray';
 import { CreateClubTray } from './components/trays/CreateClubTray';
+import { BookFolioTray } from './components/trays/BookFolioTray';
+import { AllNotesTray } from './components/trays/AllNotesTray';
+import { FinishBookTray } from './components/trays/FinishBookTray';
 
 type ActiveTray =
   | 'none'
@@ -24,7 +34,10 @@ type ActiveTray =
   | 'add-book'
   | 'edit-book'
   | 'reorder'
-  | 'create-club';
+  | 'create-club'
+  | 'folio'
+  | 'all-notes'
+  | 'finish-book';
 
 export default function App() {
   const {
@@ -32,19 +45,29 @@ export default function App() {
     readingBooks,
     upNextBooks,
     finishedBooks,
+    dnfBooks,
     activeBook,
     toggleTheme,
     selectBook,
     updateBookDate,
     logSession,
     pinPage,
+    editPin,
+    deletePin,
     addBook,
     editBook,
+    updateFinalImpression,
+    markBookDnf,
     deleteBook,
     pauseBook,
     startOrResumeBook,
     reorderReadingBook,
+    addShelf,
+    deleteShelf,
+    toggleBookShelf,
     addClub,
+    checkoutStackCopy,
+    returnStackCopy,
     updateOwnerName,
     importState,
     resetDemoData,
@@ -54,6 +77,9 @@ export default function App() {
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [activeTray, setActiveTray] = useState<ActiveTray>('none');
   const [addBookInitialTitle, setAddBookInitialTitle] = useState('');
+  const [addBookCatalog, setAddBookCatalog] = useState<CatalogBook | null>(null);
+  const [targetBookId, setTargetBookId] = useState<string | null>(null);
+  const [finishedBookId, setFinishedBookId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pagerHandleRef = useRef<RoomPagerHandle>(null);
@@ -78,9 +104,34 @@ export default function App() {
   }, []);
 
   const openAddBookTray = useCallback(
-    (prefillTitle?: string) => {
+    (prefillTitle?: string, catalogBook?: CatalogBook | null) => {
       setAddBookInitialTitle(prefillTitle ?? '');
+      setAddBookCatalog(catalogBook ?? null);
       openTray('add-book');
+    },
+    [openTray]
+  );
+
+  const openBookFolio = useCallback(
+    (bookId: string) => {
+      setTargetBookId(bookId);
+      openTray('folio');
+    },
+    [openTray]
+  );
+
+  const openEditForBook = useCallback(
+    (bookId: string) => {
+      setTargetBookId(bookId);
+      openTray('edit-book');
+    },
+    [openTray]
+  );
+
+  const openPinForBook = useCallback(
+    (bookId: string) => {
+      setTargetBookId(bookId);
+      openTray('pin');
     },
     [openTray]
   );
@@ -173,23 +224,41 @@ export default function App() {
 
   const handleOpenFromSearch = useCallback(
     (book: Book) => {
-      if (book.status === 'reading') {
-        selectBook(book.id);
-        navigateRoom('reading');
-      } else if (book.status === 'paused' || book.status === 'tbr') {
-        startOrResumeBook(book.id);
-        navigateRoom('reading');
-        showToast(
-          book.status === 'paused'
-            ? `Resumed “${book.title}”`
-            : `Started “${book.title}”`
-        );
-      } else {
-        navigateRoom('books');
-      }
+      openBookFolio(book.id);
     },
-    [selectBook, startOrResumeBook, navigateRoom, showToast]
+    [openBookFolio]
   );
+
+  const handleCheckoutCopy = useCallback(
+    (copy: StackCopy) => {
+      checkoutStackCopy(copy, 14);
+      showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`);
+    },
+    [checkoutStackCopy, showToast]
+  );
+
+  const focusedBook =
+    (targetBookId ? state.books.find((b) => b.id === targetBookId) : undefined) ??
+    activeBook;
+
+  const folioActiveLoan = focusedBook
+    ? state.stackLoans.find((l) => l.bookId === focusedBook.id)
+    : undefined;
+  const folioLoanedCopy = folioActiveLoan
+    ? getStackCopyById(folioActiveLoan.copyId)
+    : undefined;
+  const folioAvailableCopy =
+    focusedBook && !folioActiveLoan
+      ? LOCAL_STACK_COPIES.find(
+          (copy) =>
+            doesStackCopyMatchBook(copy, focusedBook) &&
+            !state.stackLoans.some((l) => l.copyId === copy.id)
+        )
+      : undefined;
+
+  const finishedBook = finishedBookId
+    ? state.books.find((b) => b.id === finishedBookId)
+    : undefined;
 
   return (
     <div className="app-viewport">
@@ -212,48 +281,61 @@ export default function App() {
               pins={state.pins}
               clubs={state.clubs}
               clubNotes={state.clubNotes}
+              stackLoans={state.stackLoans}
+              stackCopies={LOCAL_STACK_COPIES}
               onSelectBook={selectBook}
               onUpdateDate={updateBookDate}
               onPauseBook={(bookId) => {
                 const target = state.books.find((b) => b.id === bookId);
                 pauseBook(bookId);
                 if (target) {
-                  const pos = isAudioBook(target)
-                    ? formatDuration(target.currentPage)
-                    : `p. ${target.currentPage}`;
-                  showToast(`Paused “${target.title}” at ${pos}`);
+                  showToast(
+                    `Paused “${target.title}” at ${formatPosition(target, target.currentPage)}`
+                  );
                 }
               }}
-              onOpenEditBook={() => openTray('edit-book')}
+              onOpenEditBook={() => activeBook && openEditForBook(activeBook.id)}
+              onOpenBookFolio={openBookFolio}
               onOpenReorder={() => openTray('reorder')}
               onOpenClubs={() => navigateRoom('clubs')}
               onOpenLogSession={() => openTray('log')}
-              onOpenPinPage={() => openTray('pin')}
+              onOpenPinPage={() => activeBook && openPinForBook(activeBook.id)}
               onOpenAddBook={() => openAddBookTray()}
             />
           }
           books={
             <BooksRoom
               ownerName={state.ownerName}
+              readingCount={readingBooks.length}
               allBooks={state.books}
               upNextBooks={upNextBooks}
               finishedBooks={finishedBooks}
+              dnfBooks={dnfBooks}
               pins={state.pins}
+              shelves={state.shelves}
+              onOpenBookFolio={openBookFolio}
+              onOpenAllNotes={() => openTray('all-notes')}
               onStartOrResume={(bookId) => {
-                const target = upNextBooks.find((b) => b.id === bookId);
-                const wasPaused = target?.status === 'paused';
+                const target = state.books.find((b) => b.id === bookId);
+                const wasPausedOrDnf =
+                  target?.status === 'paused' || target?.status === 'dnf';
                 startOrResumeBook(bookId);
                 navigateRoom('reading');
                 if (target) {
-                  const pos = isAudioBook(target)
-                    ? formatDuration(target.currentPage)
-                    : `p. ${target.currentPage}`;
                   showToast(
-                    wasPaused
-                      ? `Resumed “${target.title}” at ${pos}`
+                    wasPausedOrDnf
+                      ? `Resumed “${target.title}” at ${formatPosition(target, target.currentPage)}`
                       : `Started “${target.title}”`
                   );
                 }
+              }}
+              onAddShelf={(name) => {
+                addShelf(name);
+                showToast(`Added “${name}” shelf`);
+              }}
+              onDeleteShelf={(shelfId) => {
+                deleteShelf(shelfId);
+                showToast('Shelf removed');
               }}
               onUpdateOwnerName={updateOwnerName}
               onExportBackup={() => {
@@ -278,6 +360,14 @@ export default function App() {
                 navigateRoom('reading');
                 showToast('Backup restored');
               }}
+              onLoadRichSample={() => {
+                importState({
+                  ...createRichSampleState(),
+                  theme: state.theme,
+                });
+                navigateRoom('books');
+                showToast('Loaded 26-book sample library');
+              }}
               onResetDemo={() => {
                 resetDemoData();
                 navigateRoom('reading');
@@ -290,6 +380,8 @@ export default function App() {
               allBooks={state.books}
               clubs={state.clubs}
               clubNotes={state.clubNotes}
+              stackCopies={LOCAL_STACK_COPIES}
+              stackLoans={state.stackLoans}
               onOpenBook={(bookId) => {
                 const target = state.books.find((b) => b.id === bookId);
                 if (target && (target.status === 'paused' || target.status === 'tbr')) {
@@ -299,7 +391,13 @@ export default function App() {
                 }
                 navigateRoom('reading');
               }}
+              onOpenBookFolio={openBookFolio}
               onOpenCreateClub={() => openTray('create-club')}
+              onCheckoutStackCopy={handleCheckoutCopy}
+              onReturnStackCopy={(copyId) => {
+                returnStackCopy(copyId);
+                showToast('Copy returned to The Stacks');
+              }}
             />
           }
           search={
@@ -307,8 +405,17 @@ export default function App() {
               searchInputRef={searchInputRef}
               books={state.books}
               pins={state.pins}
+              stackCopies={LOCAL_STACK_COPIES}
+              stackLoans={state.stackLoans}
               onOpenBook={handleOpenFromSearch}
               onAddBook={openAddBookTray}
+              onCheckoutStackCopy={(copy) => {
+                const { bookId } = checkoutStackCopy(copy, 14);
+                showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`);
+                if (bookId) {
+                  navigateRoom('reading');
+                }
+              }}
             />
           }
         />
@@ -325,45 +432,53 @@ export default function App() {
           book={activeBook}
           onClose={closeTray}
           onSave={(payload) => {
-            logSession(payload);
-            const isAudio = activeBook ? isAudioBook(activeBook) : false;
-            showToast(
-              isAudio
-                ? `Saved · ${formatDuration(payload.toPage)}`
-                : `Saved · page ${payload.toPage}`
-            );
+            const target = state.books.find((b) => b.id === payload.bookId);
+            const { reachedEnd } = logSession(payload);
+            if (reachedEnd && target) {
+              setFinishedBookId(target.id);
+              setActiveTray('finish-book');
+              return true;
+            }
+            if (target) {
+              showToast(`Saved · ${formatPosition(target, payload.toPage)}`);
+            }
+            return false;
           }}
         />
 
         <PinPageTray
           isOpen={activeTray === 'pin'}
-          book={activeBook}
+          book={focusedBook}
           onClose={closeTray}
           onSave={(payload) => {
+            const target = state.books.find((b) => b.id === payload.bookId);
             pinPage(payload);
-            const isAudio = activeBook ? isAudioBook(activeBook) : false;
-            showToast(
-              isAudio
-                ? `Note saved · ${formatDuration(payload.page)}`
-                : `Note saved · p. ${payload.page}`
-            );
+            if (target) {
+              showToast(`Note saved · ${formatPosition(target, payload.page)}`);
+            }
           }}
         />
 
         <AddBookTray
           isOpen={activeTray === 'add-book'}
           initialTitle={addBookInitialTitle}
+          initialCatalogBook={addBookCatalog}
           onClose={closeTray}
           onSave={(payload) => {
             addBook(payload);
-            navigateRoom('reading');
-            showToast(`Added “${payload.title}”`);
+            if (payload.initialStatus === 'tbr') {
+              navigateRoom('books');
+              showToast(`Added “${payload.title}” to Up Next`);
+            } else {
+              navigateRoom('reading');
+              showToast(`Added “${payload.title}”`);
+            }
           }}
         />
 
         <EditBookTray
           isOpen={activeTray === 'edit-book'}
-          book={activeBook}
+          book={focusedBook}
           onClose={closeTray}
           onSave={(bookId, payload) => {
             editBook(bookId, payload);
@@ -373,10 +488,16 @@ export default function App() {
             const target = state.books.find((b) => b.id === bookId);
             pauseBook(bookId);
             if (target) {
-              const pos = isAudioBook(target)
-                ? formatDuration(target.currentPage)
-                : `p. ${target.currentPage}`;
-              showToast(`Paused “${target.title}” at ${pos}`);
+              showToast(
+                `Paused “${target.title}” at ${formatPosition(target, target.currentPage)}`
+              );
+            }
+          }}
+          onMarkDnf={(bookId) => {
+            const target = state.books.find((b) => b.id === bookId);
+            markBookDnf(bookId);
+            if (target) {
+              showToast(`Moved “${target.title}” to DNF`);
             }
           }}
           onDelete={(bookId) => {
@@ -385,6 +506,90 @@ export default function App() {
             if (target) {
               showToast(`Removed “${target.title}”`);
             }
+          }}
+        />
+
+        <BookFolioTray
+          isOpen={activeTray === 'folio'}
+          book={focusedBook}
+          pins={state.pins}
+          sessions={state.sessions}
+          shelves={state.shelves}
+          activeLoan={folioActiveLoan}
+          loanedCopy={folioLoanedCopy}
+          availableCopy={folioAvailableCopy}
+          onClose={closeTray}
+          onPinNote={(bookId) => {
+            setTargetBookId(bookId);
+            setActiveTray('pin');
+          }}
+          onEditBook={(bookId) => {
+            setTargetBookId(bookId);
+            setActiveTray('edit-book');
+          }}
+          onStartOrResume={(bookId) => {
+            startOrResumeBook(bookId);
+            closeTray();
+            navigateRoom('reading');
+          }}
+          onOpenInReading={(bookId) => {
+            selectBook(bookId);
+            closeTray();
+            navigateRoom('reading');
+          }}
+          onEditPin={(pinId, updates) => {
+            editPin(pinId, updates);
+            showToast('Note updated');
+          }}
+          onDeletePin={(pinId) => {
+            deletePin(pinId);
+            showToast('Note removed');
+          }}
+          onUpdateFinalImpression={(bookId, text) => {
+            updateFinalImpression(bookId, text);
+            showToast('Closing thought saved');
+          }}
+          onToggleShelf={toggleBookShelf}
+          onCheckoutStackCopy={handleCheckoutCopy}
+          onReturnStackCopy={(copyId) => {
+            returnStackCopy(copyId);
+            showToast('Copy returned to The Stacks');
+          }}
+        />
+
+        <AllNotesTray
+          isOpen={activeTray === 'all-notes'}
+          books={state.books}
+          pins={state.pins}
+          onClose={closeTray}
+          onOpenBookFolio={(bookId) => {
+            setTargetBookId(bookId);
+            setActiveTray('folio');
+          }}
+          onDeletePin={(pinId) => {
+            deletePin(pinId);
+            showToast('Note removed');
+          }}
+        />
+
+        <FinishBookTray
+          isOpen={activeTray === 'finish-book'}
+          book={finishedBook}
+          noteCount={
+            finishedBook
+              ? state.pins.filter((p) => p.bookId === finishedBook.id).length
+              : 0
+          }
+          onClose={closeTray}
+          onSaveImpression={(bookId, impression) => {
+            updateFinalImpression(bookId, impression);
+            if (impression.trim()) {
+              showToast('Saved to Finished');
+            }
+          }}
+          onOpenFolio={(bookId) => {
+            setTargetBookId(bookId);
+            setActiveTray('folio');
           }}
         />
 
