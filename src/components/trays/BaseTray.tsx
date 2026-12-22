@@ -11,6 +11,7 @@ interface BaseTrayProps {
   isOpen: boolean;
   title: string;
   subtitle?: string;
+  headerAction?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }
@@ -19,6 +20,7 @@ export function BaseTray({
   isOpen,
   title,
   subtitle,
+  headerAction,
   onClose,
   children,
 }: BaseTrayProps) {
@@ -98,15 +100,18 @@ export function BaseTray({
             <h2 className="tray-header__title">{title}</h2>
             {subtitle && <p className="tray-header__subtitle">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            className="tray-close-btn"
-            onClick={onClose}
-            aria-label={`Close ${title}`}
-            title="Close"
-          >
-            ×
-          </button>
+          <div className="tray-header__actions">
+            {headerAction}
+            <button
+              type="button"
+              className="tray-close-btn"
+              onClick={onClose}
+              aria-label={`Close ${title}`}
+              title="Close"
+            >
+              ×
+            </button>
+          </div>
         </div>
 
         <div className="tray-body">{children}</div>

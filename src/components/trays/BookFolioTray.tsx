@@ -179,430 +179,457 @@ export function BookFolioTray({
     isNoteUnlocked(n.percent, percent)
   ).length;
 
+  const primaryActionLabel =
+    book.status === 'reading'
+      ? 'Open on Reading'
+      : book.status === 'paused' || book.status === 'dnf'
+        ? 'Resume reading'
+        : book.status === 'finished'
+          ? 'Read again'
+          : 'Start reading';
+
+  const editHeaderButton = (
+    <button
+      type="button"
+      className="tray-icon-btn"
+      onClick={() => onEditBook(book.id)}
+      aria-label={`Edit ${book.title}`}
+      title="Edit book"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    </button>
+  );
+
   return (
     <BaseTray
       isOpen={isOpen}
       title={book.title}
       subtitle={`${book.author} · ${formatTotalLength(book)}`}
+      headerAction={editHeaderButton}
       onClose={onClose}
     >
-      <div className="folio-hero">
-        <BookCoverThumb
-          title={book.title}
-          coverTone={book.coverTone}
-          coverSrc={resolveBookCoverSrc(book)}
-          size="md"
-        />
-        <div className="folio-hero__info">
-          <div className="tbr-item__badges">
-            <span className="copy-badge copy-badge--accent tabular-nums">{statusText}</span>
-            <span className="copy-badge">{book.provenance}</span>
-          </div>
-          <div className="folio-hero__actions">
-            {book.status === 'reading' ? (
-              <button
-                type="button"
-                className="folio-pill-btn folio-pill-btn--primary"
-                onClick={() => onOpenInReading(book.id)}
-              >
-                Open on Reading
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="folio-pill-btn folio-pill-btn--primary"
-                onClick={() => onStartOrResume(book.id)}
-              >
-                {book.status === 'paused' || book.status === 'dnf'
-                  ? 'Resume'
-                  : book.status === 'finished'
-                    ? 'Read again'
-                    : 'Start'}
-              </button>
-            )}
-            <button
-              type="button"
-              className="folio-pill-btn"
-              onClick={() => onPinNote(book.id)}
-            >
-              + Pin note
-            </button>
-            <button
-              type="button"
-              className="folio-pill-btn"
-              onClick={() => onEditBook(book.id)}
-            >
-              Edit
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Custom shelf assignment chips */}
-      {shelves.length > 0 && (
-        <div className="folio-shelves">
-          <span className="field-label">Shelves</span>
-          <div className="tray-chips">
-            {shelves.map((shelf) => {
-              const active = book.shelfIds?.includes(shelf.id) ?? false;
-              return (
-                <button
-                  key={shelf.id}
-                  type="button"
-                  className={`tray-chip ${active ? 'tray-chip--active' : ''}`}
-                  onClick={() => onToggleShelf(book.id, shelf.id)}
-                >
-                  {active ? `✓ ${shelf.name}` : shelf.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Closing thought on Finished / DNF books */}
-      {(book.status === 'finished' || book.status === 'dnf') && (
-        <div className="folio-closing">
-          <div className="field-label-row">
-            <span className="field-label">
-              {book.status === 'dnf' ? 'Note on stopping' : 'Closing thought'}
-            </span>
-            {!editingClosing && (
-              <button
-                type="button"
-                className="due-slip__edit-btn"
-                onClick={() => {
-                  setClosingDraft(book.finalImpression ?? '');
-                  setEditingClosing(true);
-                }}
-              >
-                {book.finalImpression ? 'Edit' : 'Add'}
-              </button>
-            )}
-          </div>
-          {editingClosing ? (
-            <form
-              className="field-group"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onUpdateFinalImpression(book.id, closingDraft);
-                setEditingClosing(false);
-              }}
-            >
-              <textarea
-                className="field-textarea field-textarea--script field-textarea--compact"
-                value={closingDraft}
-                onChange={(e) => setClosingDraft(e.target.value)}
-                placeholder="A thought to keep with this book…"
-                autoFocus
-              />
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="submit" className="tray-submit-btn" style={{ height: '38px' }}>
-                  Save
-                </button>
-                <button
-                  type="button"
-                  className="tray-outline-btn"
-                  onClick={() => setEditingClosing(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : book.finalImpression ? (
-            <p className="ledger-entry__impression">“{book.finalImpression}”</p>
-          ) : (
-            <p className="field-hint">No closing note yet.</p>
-          )}
-        </div>
-      )}
-
-      {/* Switcher between Your Notes and Borrowed Copy when a Stack copy is on loan */}
-      {loanedCopy ? (
-        <div
-          className="books-segmented"
-          role="tablist"
-          aria-label="Folio sections"
-          style={{ gridTemplateColumns: '1fr 1fr' }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'notes'}
-            className="books-segmented__tab tabular-nums"
-            onClick={() => setSection('notes')}
-          >
-            Your notes ({totalBookPins})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'copy'}
-            className="books-segmented__tab tabular-nums"
-            onClick={() => setSection('copy')}
-          >
-            Borrowed copy ({unlockedCopyCount}/{sortedCopyNotes.length})
-          </button>
-        </div>
-      ) : (
-        availableCopy && (
-          <div className="stack-offer-bar">
-            <div>
-              <span className="stack-offer-bar__title">
-                Annotated copy available in The Stacks
+      <div className="folio-stack">
+        <div className="folio-hero">
+          <BookCoverThumb
+            title={book.title}
+            coverTone={book.coverTone}
+            coverSrc={resolveBookCoverSrc(book)}
+            size="lg"
+          />
+          <div className="folio-hero__info">
+            <div className="tbr-item__badges">
+              <span className="copy-badge copy-badge--accent tabular-nums">
+                {statusText}
               </span>
-              <span className="stack-offer-bar__sub">
-                Marked by {availableCopy.readerLabel} · {availableCopy.notes.length} notes
-              </span>
+              <span className="copy-badge">{book.provenance}</span>
             </div>
-            <button
-              type="button"
-              className="tbr-item__btn"
-              onClick={() => {
-                onCheckoutStackCopy(availableCopy);
-                setSection('copy');
-              }}
-            >
-              Check out
-            </button>
+            <p className="folio-hero__detail tabular-nums">
+              {book.status === 'tbr'
+                ? formatTotalLength(book)
+                : format === 'percent'
+                  ? `${percent}% complete`
+                  : `${formatPosition(book, book.currentPage)} of ${formatTotalLength(book)}`}
+            </p>
+            <p className="folio-hero__sub tabular-nums">
+              {totalBookPins} {totalBookPins === 1 ? 'note saved' : 'notes saved'}
+            </p>
           </div>
-        )
-      )}
+        </div>
 
-      {section === 'notes' && (
-        <div className="field-group" style={{ gap: '10px' }}>
-          {totalBookPins > 0 && (
-            <div className="folio-filter-row">
-              <div className="note-composer__toggle" role="tablist" aria-label="Filter notes">
-                {(['all', 'note', 'quote'] as const).map((f) => (
+        {/* Dedicated spacious thumb-friendly action row */}
+        <div className="folio-action-bar">
+          <button
+            type="button"
+            className="folio-action-btn folio-action-btn--primary"
+            onClick={() =>
+              book.status === 'reading'
+                ? onOpenInReading(book.id)
+                : onStartOrResume(book.id)
+            }
+          >
+            {primaryActionLabel}
+          </button>
+          <button
+            type="button"
+            className="folio-action-btn"
+            onClick={() => onPinNote(book.id)}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 3h12v18l-6-4-6 4V3Z" />
+            </svg>
+            <span>Pin note</span>
+          </button>
+        </div>
+
+        {/* Custom shelf assignment chips */}
+        {shelves.length > 0 && (
+          <div className="folio-shelves">
+            <span className="field-label">Shelves</span>
+            <div className="tray-chips">
+              {shelves.map((shelf) => {
+                const active = book.shelfIds?.includes(shelf.id) ?? false;
+                return (
                   <button
-                    key={f}
+                    key={shelf.id}
                     type="button"
-                    role="tab"
-                    aria-selected={kindFilter === f}
-                    className={`note-composer__pill ${
-                      kindFilter === f ? 'note-composer__pill--active' : ''
-                    }`}
-                    onClick={() => setKindFilter(f)}
+                    className={`tray-chip ${active ? 'tray-chip--active' : ''}`}
+                    onClick={() => onToggleShelf(book.id, shelf.id)}
                   >
-                    {f === 'all' ? 'All' : f === 'note' ? 'Notes' : 'Quotes'}
+                    {active ? `✓ ${shelf.name}` : shelf.name}
                   </button>
-                ))}
-              </div>
-              {totalBookPins >= 4 && (
-                <input
-                  type="text"
-                  className="folio-mini-search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter notes…"
-                  aria-label="Filter notes in this book"
-                />
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Closing thought on Finished / DNF books */}
+        {(book.status === 'finished' || book.status === 'dnf') && (
+          <div className="folio-closing">
+            <div className="field-label-row">
+              <span className="field-label">
+                {book.status === 'dnf' ? 'Note on stopping' : 'Closing thought'}
+              </span>
+              {!editingClosing && (
+                <button
+                  type="button"
+                  className="due-slip__edit-btn"
+                  onClick={() => {
+                    setClosingDraft(book.finalImpression ?? '');
+                    setEditingClosing(true);
+                  }}
+                >
+                  {book.finalImpression ? 'Edit' : 'Add'}
+                </button>
               )}
             </div>
-          )}
+            {editingClosing ? (
+              <form
+                className="field-group"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onUpdateFinalImpression(book.id, closingDraft);
+                  setEditingClosing(false);
+                }}
+              >
+                <textarea
+                  className="field-textarea field-textarea--script field-textarea--compact"
+                  value={closingDraft}
+                  onChange={(e) => setClosingDraft(e.target.value)}
+                  placeholder="A thought to keep with this book…"
+                  autoFocus
+                />
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="submit" className="tray-submit-btn" style={{ height: '38px' }}>
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="tray-outline-btn"
+                    onClick={() => setEditingClosing(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : book.finalImpression ? (
+              <p className="ledger-entry__impression">“{book.finalImpression}”</p>
+            ) : (
+              <p className="field-hint">No closing note yet.</p>
+            )}
+          </div>
+        )}
 
-          {bookPins.length === 0 ? (
-            <div className="folio-empty">
-              <p className="field-hint">
-                {totalBookPins === 0
-                  ? 'No notes saved for this book yet.'
-                  : 'No notes match that filter.'}
-              </p>
+        {/* Switcher between Your Notes and Borrowed Copy when a Stack copy is on loan */}
+        {loanedCopy ? (
+          <div
+            className="books-segmented"
+            role="tablist"
+            aria-label="Folio sections"
+            style={{ gridTemplateColumns: '1fr 1fr' }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === 'notes'}
+              className="books-segmented__tab tabular-nums"
+              onClick={() => setSection('notes')}
+            >
+              Your notes ({totalBookPins})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === 'copy'}
+              className="books-segmented__tab tabular-nums"
+              onClick={() => setSection('copy')}
+            >
+              Borrowed copy ({unlockedCopyCount}/{sortedCopyNotes.length})
+            </button>
+          </div>
+        ) : (
+          availableCopy && (
+            <div className="stack-offer-bar">
+              <div>
+                <span className="stack-offer-bar__title">
+                  Annotated copy available in The Stacks
+                </span>
+                <span className="stack-offer-bar__sub">
+                  Marked by {availableCopy.readerLabel} · {availableCopy.notes.length} notes
+                </span>
+              </div>
+              <button
+                type="button"
+                className="tbr-item__btn"
+                onClick={() => {
+                  onCheckoutStackCopy(availableCopy);
+                  setSection('copy');
+                }}
+              >
+                Check out
+              </button>
             </div>
-          ) : (
-            <div className="ledger-list">
-              {bookPins.map((pin) => {
-                const isEditing = editingPinId === pin.id;
-                if (isEditing) {
-                  return (
-                    <form
-                      key={pin.id}
-                      className="ledger-entry"
-                      onSubmit={(e) => handleSavePinEdit(e, pin.id)}
+          )
+        )}
+
+        {section === 'notes' && (
+          <div className="field-group" style={{ gap: '12px' }}>
+            {totalBookPins > 0 && (
+              <div className="folio-filter-row">
+                <div className="note-composer__toggle" role="tablist" aria-label="Filter notes">
+                  {(['all', 'note', 'quote'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      role="tab"
+                      aria-selected={kindFilter === f}
+                      className={`note-composer__pill ${
+                        kindFilter === f ? 'note-composer__pill--active' : ''
+                      }`}
+                      onClick={() => setKindFilter(f)}
                     >
-                      {format === 'audio' ? (
-                        <div className="tray-grid-2">
+                      {f === 'all' ? 'All' : f === 'note' ? 'Notes' : 'Quotes'}
+                    </button>
+                  ))}
+                </div>
+                {totalBookPins >= 4 && (
+                  <input
+                    type="text"
+                    className="folio-mini-search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter notes…"
+                    aria-label="Filter notes in this book"
+                  />
+                )}
+              </div>
+            )}
+
+            {bookPins.length === 0 ? (
+              <div className="folio-empty">
+                <p className="field-hint">
+                  {totalBookPins === 0
+                    ? 'No notes saved for this book yet.'
+                    : 'No notes match that filter.'}
+                </p>
+              </div>
+            ) : (
+              <div className="ledger-list">
+                {bookPins.map((pin) => {
+                  const isEditing = editingPinId === pin.id;
+                  if (isEditing) {
+                    return (
+                      <form
+                        key={pin.id}
+                        className="ledger-entry"
+                        onSubmit={(e) => handleSavePinEdit(e, pin.id)}
+                      >
+                        {format === 'audio' ? (
+                          <div className="tray-grid-2">
+                            <ClearableInput
+                              id={`edit-pin-hrs-${pin.id}`}
+                              label="Hours"
+                              value={editHrsStr}
+                              onChange={setEditHrsStr}
+                              numeric
+                            />
+                            <ClearableInput
+                              id={`edit-pin-mins-${pin.id}`}
+                              label="Minutes"
+                              value={editMinsStr}
+                              onChange={setEditMinsStr}
+                              numeric
+                            />
+                          </div>
+                        ) : (
                           <ClearableInput
-                            id={`edit-pin-hrs-${pin.id}`}
-                            label="Hours"
-                            value={editHrsStr}
-                            onChange={setEditHrsStr}
+                            id={`edit-pin-pos-${pin.id}`}
+                            label={format === 'percent' ? 'Percent (%)' : 'Page'}
+                            value={editPageStr}
+                            onChange={setEditPageStr}
                             numeric
                           />
-                          <ClearableInput
-                            id={`edit-pin-mins-${pin.id}`}
-                            label="Minutes"
-                            value={editMinsStr}
-                            onChange={setEditMinsStr}
-                            numeric
-                          />
-                        </div>
-                      ) : (
-                        <ClearableInput
-                          id={`edit-pin-pos-${pin.id}`}
-                          label={format === 'percent' ? 'Percent (%)' : 'Page'}
-                          value={editPageStr}
-                          onChange={setEditPageStr}
-                          numeric
+                        )}
+                        <NoteComposer
+                          id={`edit-pin-text-${pin.id}`}
+                          kind={editKind}
+                          onKindChange={setEditKind}
+                          text={editText}
+                          onTextChange={setEditText}
+                          compact
                         />
-                      )}
-                      <NoteComposer
-                        id={`edit-pin-text-${pin.id}`}
-                        kind={editKind}
-                        onKindChange={setEditKind}
-                        text={editText}
-                        onTextChange={setEditText}
-                        compact
-                      />
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button type="submit" className="tray-submit-btn" style={{ height: '38px' }}>
-                          Save
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button type="submit" className="tray-submit-btn" style={{ height: '38px' }}>
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="tray-outline-btn"
+                            onClick={() => setEditingPinId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    );
+                  }
+
+                  return (
+                    <article key={pin.id} className="ledger-entry">
+                      <div className="ledger-entry__top">
+                        <span className="ledger-entry__tag">
+                          {pin.kind === 'quote' ? 'Quote' : 'Note'}
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span className="anchor-badge tabular-nums">
+                            {formatPinAnchor(book, pin)}
+                          </span>
+                          <span className="ledger-entry__date tabular-nums">
+                            {formatShortDate(pin.pinnedAt)}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="ledger-entry__quote">{pin.text}</p>
+                      <div className="pin-card-actions">
+                        <button
+                          type="button"
+                          className="pin-card-action"
+                          onClick={() => startEditPin(pin)}
+                        >
+                          Edit
                         </button>
                         <button
                           type="button"
-                          className="tray-outline-btn"
-                          onClick={() => setEditingPinId(null)}
+                          className="pin-card-action pin-card-action--danger"
+                          onClick={() => onDeletePin(pin.id)}
                         >
-                          Cancel
+                          Delete
                         </button>
                       </div>
-                    </form>
+                    </article>
                   );
-                }
+                })}
+              </div>
+            )}
+
+            {bookSessions.length > 0 && (
+              <div className="folio-sessions">
+                <span className="field-label">Recent sessions</span>
+                <div className="folio-sessions__list tabular-nums">
+                  {bookSessions.map((s) => (
+                    <div key={s.id} className="folio-sessions__row">
+                      <span>
+                        {formatPosition(book, s.fromPage)} → {formatPosition(book, s.toPage)}
+                      </span>
+                      <span className="field-hint">{formatShortDate(s.loggedAt)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {section === 'copy' && loanedCopy && activeLoan && (
+          <div className="field-group" style={{ gap: '12px' }}>
+            <div className="club-status-bar tabular-nums">
+              <span className="club-status-bar__text">
+                Marked by {loanedCopy.readerLabel}
+                {loanDaysLeft !== null &&
+                  ` · ${loanDaysLeft <= 0 ? 'Due today' : `${loanDaysLeft}d left on loan`}`}
+              </span>
+              <button
+                type="button"
+                className="club-open-book-btn"
+                onClick={() => {
+                  onReturnStackCopy(loanedCopy.id);
+                  setSection('notes');
+                }}
+              >
+                Return copy
+              </button>
+            </div>
+            <p className="field-hint" style={{ margin: 0 }}>
+              {loanedCopy.copyNote}
+            </p>
+
+            <div className="club-notes-list">
+              {sortedCopyNotes.map((note) => {
+                const isLocked = !isNoteUnlocked(note.percent, percent);
+                const anchorLabel = note.chapter
+                  ? `${note.percent}% · ${note.chapter}`
+                  : `${note.percent}%`;
 
                 return (
-                  <article key={pin.id} className="ledger-entry">
-                    <div className="ledger-entry__top">
-                      <span className="ledger-entry__tag">
-                        {pin.kind === 'quote' ? 'Quote' : 'Note'}
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="anchor-badge tabular-nums">
-                          {formatPinAnchor(book, pin)}
-                        </span>
-                        <span className="ledger-entry__date tabular-nums">
-                          {formatShortDate(pin.pinnedAt)}
+                  <article
+                    key={note.id}
+                    className={`club-note ${isLocked ? 'club-note--locked' : ''}`}
+                    data-locked={isLocked ? 'true' : 'false'}
+                  >
+                    <div className="club-note__top">
+                      <div className="club-note__reader">
+                        <span className="club-note__initials">{loanedCopy.readerInitials}</span>
+                        <span className="club-note__name">
+                          {note.kind === 'quote' ? 'Quote' : loanedCopy.readerLabel}
                         </span>
                       </div>
+                      <span
+                        className={`anchor-badge tabular-nums ${
+                          isLocked ? 'anchor-badge--locked' : ''
+                        }`}
+                      >
+                        {anchorLabel}
+                      </span>
                     </div>
-                    <p className="ledger-entry__quote">{pin.text}</p>
-                    <div className="pin-card-actions">
-                      <button
-                        type="button"
-                        className="pin-card-action"
-                        onClick={() => startEditPin(pin)}
+
+                    <div className="club-note__body-wrap">
+                      <p
+                        className={`club-note__text ${
+                          isLocked ? 'club-note__text--blurred' : ''
+                        }`}
+                        aria-hidden={isLocked || undefined}
                       >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="pin-card-action pin-card-action--danger"
-                        onClick={() => onDeletePin(pin.id)}
-                      >
-                        Delete
-                      </button>
+                        {note.text}
+                      </p>
+                      {isLocked && (
+                        <div className="club-note__veil">
+                          <span className="club-note__seal tabular-nums">
+                            <span className="club-note__seal-dot" aria-hidden="true" />
+                            Unlocks at {anchorLabel}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </article>
                 );
               })}
             </div>
-          )}
-
-          {bookSessions.length > 0 && (
-            <div className="folio-sessions">
-              <span className="field-label">Recent sessions</span>
-              <div className="folio-sessions__list tabular-nums">
-                {bookSessions.map((s) => (
-                  <div key={s.id} className="folio-sessions__row">
-                    <span>
-                      {formatPosition(book, s.fromPage)} → {formatPosition(book, s.toPage)}
-                    </span>
-                    <span className="field-hint">{formatShortDate(s.loggedAt)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {section === 'copy' && loanedCopy && activeLoan && (
-        <div className="field-group" style={{ gap: '10px' }}>
-          <div className="club-status-bar tabular-nums">
-            <span className="club-status-bar__text">
-              Marked by {loanedCopy.readerLabel}
-              {loanDaysLeft !== null &&
-                ` · ${loanDaysLeft <= 0 ? 'Due today' : `${loanDaysLeft}d left on loan`}`}
-            </span>
-            <button
-              type="button"
-              className="club-open-book-btn"
-              onClick={() => {
-                onReturnStackCopy(loanedCopy.id);
-                setSection('notes');
-              }}
-            >
-              Return copy
-            </button>
           </div>
-          <p className="field-hint" style={{ margin: 0 }}>
-            {loanedCopy.copyNote}
-          </p>
-
-          <div className="club-notes-list">
-            {sortedCopyNotes.map((note) => {
-              const isLocked = !isNoteUnlocked(note.percent, percent);
-              const anchorLabel = note.chapter
-                ? `${note.percent}% · ${note.chapter}`
-                : `${note.percent}%`;
-
-              return (
-                <article
-                  key={note.id}
-                  className={`club-note ${isLocked ? 'club-note--locked' : ''}`}
-                  data-locked={isLocked ? 'true' : 'false'}
-                >
-                  <div className="club-note__top">
-                    <div className="club-note__reader">
-                      <span className="club-note__initials">{loanedCopy.readerInitials}</span>
-                      <span className="club-note__name">
-                        {note.kind === 'quote' ? 'Quote' : loanedCopy.readerLabel}
-                      </span>
-                    </div>
-                    <span
-                      className={`anchor-badge tabular-nums ${
-                        isLocked ? 'anchor-badge--locked' : ''
-                      }`}
-                    >
-                      {anchorLabel}
-                    </span>
-                  </div>
-
-                  <div className="club-note__body-wrap">
-                    <p
-                      className={`club-note__text ${
-                        isLocked ? 'club-note__text--blurred' : ''
-                      }`}
-                      aria-hidden={isLocked || undefined}
-                    >
-                      {note.text}
-                    </p>
-                    {isLocked && (
-                      <div className="club-note__veil">
-                        <span className="club-note__seal tabular-nums">
-                          <span className="club-note__seal-dot" aria-hidden="true" />
-                          Unlocks at {anchorLabel}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </BaseTray>
   );
 }

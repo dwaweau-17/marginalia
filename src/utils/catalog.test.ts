@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizeOpenLibrarySearch,
+  normalizeWorkDetails,
   normalizeWorkEditions,
   openLibraryCoverUrl,
 } from './catalog';
@@ -85,8 +86,20 @@ describe('Open Library catalog normalization', () => {
     expect(editions[1].thumbUrl).toBe(openLibraryCoverUrl(555002, 'M'));
   });
 
+  it('normalizes Open Library work descriptions and subjects cleanly', () => {
+    const details = normalizeWorkDetails({
+      description: {
+        value: 'A quiet house of infinite halls. ([source][1])\n----------\n[1]: https://example.com',
+      },
+      subjects: ['form:novel', 'series:Mistborn', 'Fantasy', 'Labyrinths', 'Memory', 'Very long subject name that should be filtered out cleanly because it is way too long', 'Journals'],
+    });
+    expect(details.description).toBe('A quiet house of infinite halls.');
+    expect(details.subjects).toEqual(['Fantasy', 'Labyrinths', 'Memory', 'Journals']);
+  });
+
   it('handles null or malformed API responses without throwing', () => {
     expect(normalizeOpenLibrarySearch(null)).toEqual([]);
     expect(normalizeWorkEditions({})).toEqual([]);
+    expect(normalizeWorkDetails(null)).toEqual({ description: undefined, subjects: [] });
   });
 });

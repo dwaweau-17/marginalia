@@ -19,7 +19,7 @@ interface BookCoverThumbProps {
   title: string;
   coverTone: CoverTone;
   coverSrc?: string | null;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
 }
 
 export function BookCoverThumb({

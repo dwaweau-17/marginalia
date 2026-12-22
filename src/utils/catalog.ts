@@ -1,3 +1,5 @@
+export type CatalogSearchMode = 'all' | 'title' | 'author';
+
 export interface CatalogBook {
   key: string;
   title: string;
@@ -10,6 +12,12 @@ export interface CatalogBook {
   thumbUrl?: string;
 }
 
+export interface CatalogSearchResponse {
+  items: CatalogBook[];
+  numFound: number;
+  hasMore: boolean;
+}
+
 export interface EditionCoverOption {
   id: string;
   coverId: number;
@@ -18,6 +26,11 @@ export interface EditionCoverOption {
   pages?: number;
   year?: string;
   publisher?: string;
+}
+
+export interface WorkDetails {
+  description?: string;
+  subjects: string[];
 }
 
 export function openLibraryCoverUrl(coverId: number, size: 'S' | 'M' | 'L' = 'L'): string {
@@ -150,27 +163,95 @@ export function normalizeWorkEditions(raw: unknown): EditionCoverOption[] {
   return options;
 }
 
+export function normalizeWorkDetails(raw: unknown): WorkDetails {
+  if (!raw || typeof raw !== 'object') return { subjects: [] };
+  const obj = raw as { description?: unknown; subjects?: unknown };
+  let description: string | undefined;
+  if (typeof obj.description === 'string') {
+    description = obj.description.trim();
+  } else if (
+    obj.description &&
+    typeof obj.description === 'object' &&
+    typeof (obj.description as { value?: unknown }).value === 'string'
+  ) {
+    description = ((obj.description as { value: string }).value).trim();
+  }
+
+  // Strip noisy Open Library markdown reference footers if present
+  if (description) {
+    description = description
+      .replace(/\r\n/g, '\n')
+      .replace(/\s*\(\[source\][^)]*\)/gi, '')
+      .replace(/----------[\s\S]*$/m, '')
+      .trim();
+    if (description.length > 420) {
+      description = `${description.slice(0, 417).trimEnd()}…`;
+    }
+  }
+
+  const subjects = Array.isArray(obj.subjects)
+    ? obj.subjects
+        .filter(
+          (s): s is string =>
+            typeof s === 'string' &&
+            s.trim().length > 0 &&
+            s.length < 32 &&
+            !s.includes(':') &&
+            !s.includes('--') &&
+            !/^nyt:/i.test(s)
+        )
+        .slice(0, 4)
+    : [];
+
+  return { description: description || undefined, subjects };
+}
+
 export async function searchOpenLibrary(
   query: string,
-  signal?: AbortSignal
-): Promise<CatalogBook[]> {
+  options?: {
+    mode?: CatalogSearchMode;
+    page?: number;
+    limit?: number;
+    signal?: AbortSignal;
+  }
+): Promise<CatalogSearchResponse> {
   const trimmed = query.trim();
-  if (trimmed.length < 2) return [];
+  if (trimmed.length < 2) return { items: [], numFound: 0, hasMore: false };
+
+  const mode = options?.mode ?? 'all';
+  const page = Math.max(1, options?.page ?? 1);
+  const limit = options?.limit ?? 12;
 
   const params = new URLSearchParams({
-    q: trimmed,
-    limit: '8',
+    page: String(page),
+    limit: String(limit),
     fields: 'key,title,author_name,first_publish_year,number_of_pages_median,cover_i,isbn',
   });
 
+  if (mode === 'title') {
+    params.set('title', trimmed);
+  } else if (mode === 'author') {
+    params.set('author', trimmed);
+    params.set('sort', 'editions');
+  } else {
+    params.set('q', trimmed);
+  }
+
   const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, {
-    signal,
+    signal: options?.signal,
   });
   if (!res.ok) {
     throw new Error(`Catalog search failed (${res.status})`);
   }
-  const data: unknown = await res.json();
-  return normalizeOpenLibrarySearch(data);
+  const data = (await res.json()) as { numFound?: unknown; docs?: unknown };
+  const items = normalizeOpenLibrarySearch(data);
+  const numFound =
+    typeof data.numFound === 'number' && Number.isFinite(data.numFound)
+      ? data.numFound
+      : items.length;
+  const hasMore = page * limit < numFound && items.length > 0;
+
+  return { items, numFound, hasMore };
 }
 
 export async function fetchEditionCovers(
@@ -183,8 +264,8 @@ export async function fetchEditionCovers(
     const q = options.author?.trim()
       ? `${options.title.trim()} ${options.author.trim()}`
       : options.title.trim();
-    const matches = await searchOpenLibrary(q, signal);
-    workKey = matches[0]?.key;
+    const { items } = await searchOpenLibrary(q, { limit: 4, signal });
+    workKey = items[0]?.key;
   }
 
   if (!workKey || !workKey.startsWith('/works/')) return [];
@@ -197,4 +278,15 @@ export async function fetchEditionCovers(
   }
   const data: unknown = await res.json();
   return normalizeWorkEditions(data);
+}
+
+export async function fetchWorkDetails(
+  workKey: string,
+  signal?: AbortSignal
+): Promise<WorkDetails> {
+  if (!workKey.startsWith('/works/')) return { subjects: [] };
+  const res = await fetch(`https://openlibrary.org${workKey}.json`, { signal });
+  if (!res.ok) return { subjects: [] };
+  const data: unknown = await res.json();
+  return normalizeWorkDetails(data);
 }

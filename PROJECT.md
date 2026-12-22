@@ -28,7 +28,7 @@
 
 ### 4-Tab Bottom Navigation (`Reading · Books · Clubs · Search`)
 1. **Reading** (`src/components/reading/` — default home tab, slot 1):
-   - Tactile hero book card supporting **3-way covers** (catalog edition cover art, private device-only compressed photo upload, or clothbound color), graceful offline fallback, horizontal cover swipe + directional slide animation, and thumb-zone `‹ ••• 1/3 ⇅ ›` switcher & reorder sheet.
+   - Tactile hero book card supporting **3-way covers** (catalog edition cover art, private device-only compressed photo upload, or clothbound color), graceful offline fallback, horizontal cover swipe + directional slide animation, clean `‹ ••• ›` switcher (last logged book automatically floats to front), and properly height-anchored peeking stack edges.
    - Bookmark ribbon hidden at `0%` and synced to `%` once started.
    - Fixed-position **Log session** and **Pin note** buttons directly beneath the book hero.
    - Debossed progress bar with clean `25% / 50% / 75%` marks supporting **pages**, **audiobook duration** (`4h 15m of 16h 10m`), and **percentage (`%`)** tracking.
@@ -40,21 +40,23 @@
    - Editable `Caveat` signature summary (`Reading · Finished · Notes` counts).
    - Dedicated **`Notes & quotes`** entry card cleanly separated from book shelves, opening the full cross-book **All Notes** tray (search, `All / Notes / Quotes`, `Recent / By book`, book filter, author summary, and delete).
    - Scrollable **Shelf Strip** strictly for shelves: **`Up Next`** (paused loans + TBR), **`Finished`**, **`DNF`** (Did Not Finish), plus user-created **custom shelves (`+ Shelf`)**.
-   - Tapping any book opens its **Book Folio** (`BookFolioTray.tsx`): all notes/quotes for that book with search, filter, inline edit/delete, custom shelf assignment, session log, editable closing thought, and linked borrowed Stack copy.
+   - Tapping any book opens its **Book Folio** (`BookFolioTray.tsx`): header pencil edit icon, spacious `44px` action buttons, all notes/quotes for that book with search, filter, inline edit/delete, custom shelf assignment, session log, editable closing thought, and linked borrowed Stack copy.
    - Footer tools: **Export backup** / **Import backup** (v3/v4/v5 compatible JSON), **Load heavy sample** (26 books, 43 notes, audiobooks, `%` tracking, DNF, custom shelves), and **Reset sample data**.
 3. **Clubs & The Stacks** (`src/components/clubs/` — local Stage 1B prototype):
    - **`Clubs`**: Local reading circles with edition-safe **`% · Ch.`** anchors that blur notes past the reader's `%` progress and unlock automatically as sessions are logged, plus local `New` club tray.
    - **`The Stacks`**: Local interactive prototype of unrated, lendable annotated copies (`src/data/stacksCatalog.ts`) with 14-day loan windows, `"Pick one for me"` random checkout, early return, and `%`-gated unlocking synced live to your `Reading` progress.
 4. **Search** (`src/components/search/`):
-   - Instant local search across your books, notes/quotes, and matching annotated copies in The Stacks.
-   - Live debounced **Open Library catalog search** (`src/utils/catalog.ts`) with cover thumbnails, median page counts, canonical `workKey`/`isbn`, `"In library"` indicators, and clean offline fallback.
-   - Pre-filled **Add a book** tray supporting `Start reading` vs. `Add to Up Next`, `Pages / Audiobook / Percent %`, and 3-way cover selection (`Edition art` picker from Open Library editions, `My photo` compressed private upload, or `Plain color`).
+   - Instant local search across your books, notes/quotes, and matching annotated copies in The Stacks (automatically clears when leaving the Search tab).
+   - Live debounced **Open Library catalog search** (`src/utils/catalog.ts`) with **`All · Title · Author`** filter chips, **"Show more results"** pagination, cover thumbnails, median page counts, canonical `workKey`/`isbn`, and clean offline fallback.
+   - Split catalog row actions: tapping the row opens a **Catalog Book Info** sheet (`CatalogBookInfoTray.tsx`, with work description, edition cover + page count picker, and matching Stacks copy); tapping the circular `+` button quick-adds straight to `Up Next`.
+   - Pre-filled **Add a book** tray supporting `Reading · Up Next · Finished` + custom shelves, `Pages / Audiobook / Percent %`, 3-way covers with edition page-count auto-update & 1-tap page chips, and staying in Search with an actionable `View ›` toast so batch adding is effortless.
    - Tap-active-**Search**-tab-to-focus; re-tapping any active tab scrolls smoothly to the top.
 
 ### Core Ergonomics, Persistence & Testing
+- **Instant Light/Dark Mode Snap & Editorial Header:** Borderless canvas-blended `TopHeader` with quiet contextual counts, plus 1-frame transition suppression on theme toggle so every surface snaps simultaneously.
 - **Progress Anchor Invariant (`src/utils/pacing.ts`):** Changing a book's total length or switching between `Pages`, `Audiobook`, and `Percent %` automatically reconciles every saved note's `page` and `percent` via `reconcilePinsForBookEdit` so anchors never drift out of sync.
 - **Mobile & Offline PWA:** `interactive-widget=resizes-content`, one-tap clear (`×`), Android edge-back gesture via `history.pushState`/`popstate`, `localStorage` persistence (`marginalia_stage1b_v5` with automatic migration from `v4` & `v3`), and auto-precached service worker (`public/sw.js` caching app assets, Google Fonts, and fetched Open Library covers).
-- **Unit Tests (Vitest):** 16 tests covering `pacing.ts` (all 3 formats, due tiers, pin reconciliation, `%` unlocking), `storage.ts` (v3/v4→v5 migration, backup validation), `catalog.ts` (Open Library search & edition normalization), and `stacksCatalog.ts`.
+- **Unit Tests (Vitest):** 17 tests covering `pacing.ts` (all 3 formats, due tiers, pin reconciliation, `%` unlocking), `storage.ts` (v3/v4→v5 migration, backup validation), `catalog.ts` (Open Library search, edition & work detail normalization), and `stacksCatalog.ts`.
 
 ---
 

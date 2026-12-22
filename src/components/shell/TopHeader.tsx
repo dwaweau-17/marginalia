@@ -3,6 +3,7 @@ import type { RoomId, ThemeMode } from '../../types/marginalia';
 interface TopHeaderProps {
   activeRoom: RoomId;
   theme: ThemeMode;
+  metaText?: string;
   onToggleTheme: () => void;
 }
 
@@ -16,12 +17,16 @@ const ROOM_TITLES: Record<RoomId, string> = {
 export function TopHeader({
   activeRoom,
   theme,
+  metaText,
   onToggleTheme,
 }: TopHeaderProps) {
   return (
     <header className="top-header">
       <div className="top-header__left">
         <h1 className="top-header__room">{ROOM_TITLES[activeRoom]}</h1>
+        {metaText && (
+          <span className="top-header__meta tabular-nums">{metaText}</span>
+        )}
       </div>
 
       <div className="top-header__actions">

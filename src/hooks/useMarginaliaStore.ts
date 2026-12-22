@@ -63,7 +63,8 @@ export interface AddBookInput {
   totalPages: number;
   currentPage: number;
   provenance: Provenance;
-  initialStatus?: 'reading' | 'tbr';
+  initialStatus?: 'reading' | 'tbr' | 'finished';
+  shelfIds?: string[];
   dueDate?: string;
   targetDate?: string;
   coverMode?: CoverMode;
@@ -181,7 +182,7 @@ export function useMarginaliaStore() {
       const reachedEnd = clampedTo >= total;
       didReachEnd = reachedEnd;
 
-      const updatedBooks: Book[] = prev.books.map((b) => {
+      let updatedBooks: Book[] = prev.books.map((b) => {
         if (b.id !== input.bookId) return b;
         return {
           ...b,
@@ -192,6 +193,17 @@ export function useMarginaliaStore() {
             reachedEnd && trimmedNote ? trimmedNote : b.finalImpression,
         };
       });
+
+      // Float the most recently logged active book to the front
+      if (!reachedEnd) {
+        const loggedBook = updatedBooks.find((b) => b.id === input.bookId);
+        if (loggedBook) {
+          updatedBooks = [
+            loggedBook,
+            ...updatedBooks.filter((b) => b.id !== input.bookId),
+          ];
+        }
+      }
 
       const nextReading = updatedBooks.filter((b) => b.status === 'reading');
       const nextActiveId = reachedEnd
@@ -312,7 +324,9 @@ export function useMarginaliaStore() {
     const currentPage =
       initialStatus === 'tbr'
         ? 0
-        : Math.max(0, Math.min(totalPages, Math.round(input.currentPage)));
+        : initialStatus === 'finished'
+          ? totalPages
+          : Math.max(0, Math.min(totalPages, Math.round(input.currentPage)));
     const newId = makeId('book');
 
     setState((prev) => {
@@ -321,7 +335,7 @@ export function useMarginaliaStore() {
       const resolvedStatus: BookStatus =
         initialStatus === 'tbr'
           ? 'tbr'
-          : currentPage >= totalPages
+          : initialStatus === 'finished' || currentPage >= totalPages
             ? 'finished'
             : 'reading';
 
@@ -342,14 +356,18 @@ export function useMarginaliaStore() {
         currentPage,
         provenance: input.provenance,
         status: resolvedStatus,
-        dueDate: isLibrary && input.dueDate ? input.dueDate : undefined,
-        targetDate: !isLibrary && input.targetDate ? input.targetDate : undefined,
+        dueDate: resolvedStatus === 'reading' && isLibrary && input.dueDate ? input.dueDate : undefined,
+        targetDate:
+          resolvedStatus === 'reading' && !isLibrary && input.targetDate
+            ? input.targetDate
+            : undefined,
         coverTone: input.coverTone ?? pickRandomCoverTone(topBook?.coverTone),
         coverMode: resolvedCoverMode,
         coverUrl: input.coverUrl,
         customCoverDataUrl: input.customCoverDataUrl,
         workKey: input.workKey,
         isbn: input.isbn,
+        shelfIds: input.shelfIds && input.shelfIds.length > 0 ? input.shelfIds : undefined,
         startedAt: now,
         finishedAt: resolvedStatus === 'finished' ? now : undefined,
       };
@@ -531,30 +549,6 @@ export function useMarginaliaStore() {
         };
       }),
     }));
-  }, []);
-
-  const reorderReadingBook = useCallback((bookId: string, direction: 'up' | 'down') => {
-    setState((prev) => {
-      const readingIndices: number[] = [];
-      prev.books.forEach((b, idx) => {
-        if (b.status === 'reading') readingIndices.push(idx);
-      });
-      const posInReading = readingIndices.findIndex(
-        (idx) => prev.books[idx].id === bookId
-      );
-      if (posInReading === -1) return prev;
-      const swapPos = direction === 'up' ? posInReading - 1 : posInReading + 1;
-      if (swapPos < 0 || swapPos >= readingIndices.length) return prev;
-
-      const idxA = readingIndices[posInReading];
-      const idxB = readingIndices[swapPos];
-      const nextBooks = [...prev.books];
-      const temp = nextBooks[idxA];
-      nextBooks[idxA] = nextBooks[idxB];
-      nextBooks[idxB] = temp;
-
-      return { ...prev, books: nextBooks };
-    });
   }, []);
 
   const addShelf = useCallback((name: string): UserShelf | null => {
@@ -745,7 +739,6 @@ export function useMarginaliaStore() {
     deleteBook,
     pauseBook,
     startOrResumeBook,
-    reorderReadingBook,
     addShelf,
     deleteShelf,
     toggleBookShelf,

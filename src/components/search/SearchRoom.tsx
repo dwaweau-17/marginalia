@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Book, MarginPin, StackCopy, StackLoan } from '../../types/marginalia';
-import { searchOpenLibrary, type CatalogBook } from '../../utils/catalog';
+import {
+  searchOpenLibrary,
+  type CatalogBook,
+  type CatalogSearchMode,
+} from '../../utils/catalog';
 import {
   computePacing,
   formatPinAnchor,
@@ -11,12 +15,15 @@ import {
 import { BookCoverThumb, resolveBookCoverSrc } from '../common/BookCoverThumb';
 
 interface SearchRoomProps {
+  isActive: boolean;
   searchInputRef?: RefObject<HTMLInputElement | null>;
   books: Book[];
   pins: MarginPin[];
   stackCopies: StackCopy[];
   stackLoans: StackLoan[];
   onOpenBook: (book: Book) => void;
+  onOpenCatalogInfo: (catalogBook: CatalogBook) => void;
+  onQuickAddCatalogBook: (catalogBook: CatalogBook) => void;
   onAddBook: (prefillTitle?: string, catalogBook?: CatalogBook | null) => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
 }
@@ -30,20 +37,43 @@ const STATUS_LABELS: Record<Book['status'], string> = {
 };
 
 export function SearchRoom({
+  isActive,
   searchInputRef,
   books,
   pins,
   stackCopies,
   stackLoans,
   onOpenBook,
+  onOpenCatalogInfo,
+  onQuickAddCatalogBook,
   onAddBook,
   onCheckoutStackCopy,
 }: SearchRoomProps) {
   const [query, setQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<CatalogSearchMode>('all');
   const [catalogResults, setCatalogResults] = useState<CatalogBook[]>([]);
+  const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogPage, setCatalogPage] = useState(1);
+  const [hasMoreCatalog, setHasMoreCatalog] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [catalogStatus, setCatalogStatus] = useState<'idle' | 'loading' | 'done' | 'offline'>('idle');
+
   const fallbackRef = useRef<HTMLInputElement>(null);
   const inputRef = searchInputRef ?? fallbackRef;
+  const wasActiveRef = useRef(isActive);
+
+  // Clear previous search cleanly whenever navigating away from the Search tab
+  useEffect(() => {
+    if (wasActiveRef.current && !isActive) {
+      setQuery('');
+      setSearchMode('all');
+      setCatalogResults([]);
+      setCatalogStatus('idle');
+      setCatalogPage(1);
+      setHasMoreCatalog(false);
+    }
+    wasActiveRef.current = isActive;
+  }, [isActive]);
 
   const trimmed = query.trim();
   const normalized = trimmed.toLowerCase();
@@ -51,33 +81,70 @@ export function SearchRoom({
   useEffect(() => {
     if (trimmed.length < 2) {
       setCatalogResults([]);
+      setCatalogTotal(0);
+      setCatalogPage(1);
+      setHasMoreCatalog(false);
       setCatalogStatus('idle');
       return;
     }
 
     const controller = new AbortController();
     setCatalogStatus('loading');
+    setCatalogPage(1);
 
     const timer = window.setTimeout(async () => {
       try {
-        const items = await searchOpenLibrary(trimmed, controller.signal);
+        const res = await searchOpenLibrary(trimmed, {
+          mode: searchMode,
+          page: 1,
+          limit: 12,
+          signal: controller.signal,
+        });
         if (!controller.signal.aborted) {
-          setCatalogResults(items);
+          setCatalogResults(res.items);
+          setCatalogTotal(res.numFound);
+          setHasMoreCatalog(res.hasMore);
           setCatalogStatus('done');
         }
       } catch {
         if (!controller.signal.aborted) {
           setCatalogResults([]);
+          setCatalogTotal(0);
+          setHasMoreCatalog(false);
           setCatalogStatus('offline');
         }
       }
-    }, 360);
+    }, 340);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed]);
+  }, [trimmed, searchMode]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMoreCatalog) return;
+    const nextPage = catalogPage + 1;
+    setLoadingMore(true);
+    try {
+      const res = await searchOpenLibrary(trimmed, {
+        mode: searchMode,
+        page: nextPage,
+        limit: 12,
+      });
+      setCatalogResults((prev) => {
+        const existingKeys = new Set(prev.map((i) => i.key));
+        const fresh = res.items.filter((i) => !existingKeys.has(i.key));
+        return [...prev, ...fresh];
+      });
+      setCatalogPage(nextPage);
+      setHasMoreCatalog(res.hasMore);
+    } catch {
+      setHasMoreCatalog(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const bookMap = useMemo(() => {
     const map = new Map<string, Book>();
@@ -85,13 +152,13 @@ export function SearchRoom({
     return map;
   }, [books]);
 
-  const existingLibraryKeys = useMemo(() => {
-    const set = new Set<string>();
+  const existingLibraryByKey = useMemo(() => {
+    const map = new Map<string, Book>();
     for (const b of books) {
-      if (b.workKey) set.add(b.workKey);
-      set.add(normalizeBookKey(b.title, b.author));
+      if (b.workKey) map.set(b.workKey, b);
+      map.set(normalizeBookKey(b.title, b.author), b);
     }
-    return set;
+    return map;
   }, [books]);
 
   const matchedBooks = useMemo(() => {
@@ -146,8 +213,8 @@ export function SearchRoom({
           className="search-box__input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search books, notes, or catalog…"
-          aria-label="Search books, notes, or catalog"
+          placeholder="Search books, authors, or notes…"
+          aria-label="Search books, authors, or notes"
         />
         {query.length > 0 && (
           <button
@@ -358,8 +425,27 @@ export function SearchRoom({
                     ? 'Searching…'
                     : catalogStatus === 'offline'
                       ? 'Offline'
-                      : `${catalogResults.length} found`}
+                      : `${catalogResults.length}${
+                          catalogTotal > catalogResults.length
+                            ? ` of ${catalogTotal.toLocaleString()}`
+                            : ''
+                        }`}
                 </span>
+              </div>
+
+              <div className="catalog-mode-chips" role="tablist" aria-label="Search scope">
+                {(['all', 'title', 'author'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="tab"
+                    aria-selected={searchMode === m}
+                    className={`tray-chip ${searchMode === m ? 'tray-chip--active' : ''}`}
+                    onClick={() => setSearchMode(m)}
+                  >
+                    {m === 'all' ? 'All' : m === 'title' ? 'Title' : 'Author'}
+                  </button>
+                ))}
               </div>
 
               {catalogStatus === 'offline' ? (
@@ -377,39 +463,74 @@ export function SearchRoom({
               ) : (
                 <div className="tbr-list">
                   {catalogResults.map((item) => {
-                    const alreadyHave =
-                      existingLibraryKeys.has(item.key) ||
-                      existingLibraryKeys.has(normalizeBookKey(item.title, item.author));
+                    const existing =
+                      existingLibraryByKey.get(item.key) ??
+                      existingLibraryByKey.get(normalizeBookKey(item.title, item.author));
 
                     return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className="search-result-btn"
-                        onClick={() => onAddBook(item.title, item)}
-                      >
-                        <BookCoverThumb
-                          title={item.title}
-                          coverTone="slate"
-                          coverSrc={item.thumbUrl}
-                          size="sm"
-                        />
-                        <span className="tbr-item__info">
-                          <span className="tbr-item__title" style={{ display: 'block' }}>
-                            {item.title}
+                      <div key={item.key} className="search-catalog-row">
+                        <button
+                          type="button"
+                          className="search-catalog-row__main"
+                          onClick={() => onOpenCatalogInfo(item)}
+                        >
+                          <BookCoverThumb
+                            title={item.title}
+                            coverTone="slate"
+                            coverSrc={item.thumbUrl}
+                            size="sm"
+                          />
+                          <span className="tbr-item__info">
+                            <span className="tbr-item__title" style={{ display: 'block' }}>
+                              {item.title}
+                            </span>
+                            <span className="tbr-item__meta tabular-nums" style={{ display: 'block', margin: 0 }}>
+                              {item.author}
+                              {item.firstPublishYear ? ` · ${item.firstPublishYear}` : ''}
+                              {item.pageCount ? ` · ${item.pageCount} pp` : ''}
+                            </span>
                           </span>
-                          <span className="tbr-item__meta tabular-nums" style={{ display: 'block', margin: 0 }}>
-                            {item.author}
-                            {item.firstPublishYear ? ` · ${item.firstPublishYear}` : ''}
-                            {item.pageCount ? ` · ${item.pageCount} pp` : ''}
-                          </span>
-                        </span>
-                        <span className="search-result-btn__status">
-                          {alreadyHave ? 'In library' : '+ Add'}
-                        </span>
-                      </button>
+                        </button>
+
+                        {existing ? (
+                          <button
+                            type="button"
+                            className="search-catalog-row__inlib"
+                            onClick={() => onOpenBook(existing)}
+                            aria-label={`Open ${item.title} in your library`}
+                            title="In your library"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M20 6L9 17l-5-5" />
+                            </svg>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="search-catalog-row__quickadd"
+                            onClick={() => onQuickAddCatalogBook(item)}
+                            aria-label={`Quick-add ${item.title} to Up Next`}
+                            title="Quick-add to Up Next"
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                              <path d="M12 5v14M5 12h14" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
+
+                  {hasMoreCatalog && (
+                    <button
+                      type="button"
+                      className="load-more-btn"
+                      onClick={handleLoadMore}
+                      disabled={loadingMore}
+                    >
+                      {loadingMore ? 'Loading more…' : 'Show more results'}
+                    </button>
+                  )}
                 </div>
               )}
             </section>

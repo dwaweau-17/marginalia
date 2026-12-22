@@ -914,3 +914,108 @@
   opacity: 0.55;
   cursor: default;
 }
+
+
+/* Stage 1B Polish — Large Cover Thumb, Split Catalog Search Row & Pagination */
+.cover-thumb--lg {
+  width: 68px;
+  height: 96px;
+}
+
+.cover-thumb--lg .cover-thumb__letter {
+  font-size: 1.4rem;
+}
+
+.catalog-mode-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.search-catalog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 11px;
+  background-color: var(--card-elevate);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  transition: border-color 150ms ease;
+}
+
+.search-catalog-row:hover {
+  border-color: var(--border-strong);
+}
+
+.search-catalog-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+}
+
+.search-catalog-row__quickadd,
+.search-catalog-row__inlib {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms ease, color 150ms ease, transform 140ms ease;
+}
+
+.search-catalog-row__quickadd {
+  border: 1px solid var(--accent-primary);
+  background-color: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+.search-catalog-row__quickadd:hover {
+  background-color: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+.search-catalog-row__quickadd:active {
+  transform: scale(0.92);
+}
+
+.search-catalog-row__inlib {
+  border: 1px solid var(--border-hairline);
+  background-color: var(--surface-base);
+  color: var(--accent-primary);
+}
+
+.load-more-btn {
+  width: 100%;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--card-elevate);
+  color: var(--accent-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.load-more-btn:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-primary-soft);
+}
+
+.load-more-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.catalog-info-desc {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin: 0;
+}

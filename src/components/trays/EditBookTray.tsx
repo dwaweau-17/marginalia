@@ -54,6 +54,8 @@ export function EditBookTray({
   const [customCoverDataUrl, setCustomCoverDataUrl] = useState<string | undefined>(undefined);
   const [coverTone, setCoverTone] = useState<CoverTone>('slate');
   const [showCoverOptions, setShowCoverOptions] = useState(false);
+  const [editionPageChips, setEditionPageChips] = useState<number[]>([]);
+  const [editionPageNote, setEditionPageNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen && book) {
@@ -99,6 +101,8 @@ export function EditBookTray({
           (book.customCoverDataUrl ? 'upload' : book.coverUrl ? 'catalog' : 'cloth')
       );
       setShowCoverOptions(false);
+      setEditionPageChips([]);
+      setEditionPageNote(null);
     }
   }, [isOpen, book]);
 
@@ -228,9 +232,22 @@ export function EditBookTray({
             onSelectCoverUrl={(url, edPages) => {
               setCoverUrl(url);
               setCoverMode('catalog');
-              if (edPages && format === 'pages' && !totalPagesStr) {
+              if (edPages && format === 'pages') {
                 setTotalPagesStr(String(edPages));
+                setEditionPageNote(`Page count updated to ${edPages} pp from edition`);
               }
+            }}
+            onEditionsLoaded={(editions) => {
+              const uniquePages = Array.from(
+                new Set(
+                  editions
+                    .map((e) => e.pages)
+                    .filter((p): p is number => typeof p === 'number' && p >= 10)
+                )
+              )
+                .sort((a, b) => a - b)
+                .slice(0, 6);
+              setEditionPageChips(uniquePages);
             }}
             onUploadCover={(dataUrl) => setCustomCoverDataUrl(dataUrl)}
             onClearUpload={() => {
@@ -297,21 +314,46 @@ export function EditBookTray({
         />
 
         {format === 'pages' ? (
-          <div className="tray-grid-2">
-            <ClearableInput
-              id="edit-book-total"
-              label="Total pages"
-              value={totalPagesStr}
-              onChange={setTotalPagesStr}
-              numeric
-            />
-            <ClearableInput
-              id="edit-book-current"
-              label="Current page"
-              value={currentPageStr}
-              onChange={setCurrentPageStr}
-              numeric
-            />
+          <div className="field-group" style={{ gap: '8px' }}>
+            <div className="tray-grid-2">
+              <ClearableInput
+                id="edit-book-total"
+                label="Total pages"
+                value={totalPagesStr}
+                onChange={(v) => {
+                  setTotalPagesStr(v);
+                  setEditionPageNote(null);
+                }}
+                numeric
+              />
+              <ClearableInput
+                id="edit-book-current"
+                label="Current page"
+                value={currentPageStr}
+                onChange={setCurrentPageStr}
+                numeric
+              />
+            </div>
+            {editionPageNote && <span className="field-hint">{editionPageNote}</span>}
+            {editionPageChips.length > 0 && (
+              <div className="tray-chips" aria-label="Edition page counts">
+                {editionPageChips.map((pp) => (
+                  <button
+                    key={pp}
+                    type="button"
+                    className={`tray-chip tabular-nums ${
+                      totalPagesStr === String(pp) ? 'tray-chip--active' : ''
+                    }`}
+                    onClick={() => {
+                      setTotalPagesStr(String(pp));
+                      setEditionPageNote(null);
+                    }}
+                  >
+                    {pp} pp
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : format === 'audio' ? (
           <>
@@ -472,7 +514,12 @@ export function EditBookTray({
               onClose();
             }}
           >
-            Remove
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M8 6V4h8v2" />
+              <path d="M19 6l-1 14H6L5 6" />
+            </svg>
+            <span>Remove</span>
           </button>
         </div>
       </form>

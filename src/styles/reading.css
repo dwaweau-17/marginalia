@@ -26,11 +26,11 @@
   padding: 6px 0 2px;
 }
 
-/* Subtle stacked book edge peeks behind active book when multiple books are active */
+/* Subtle stacked book edge peeks behind active book (fixed to 290px cover height) */
 .reading-carousel__peek {
   position: absolute;
-  top: 20px;
-  bottom: 16px;
+  top: 22px;
+  height: 256px;
   width: 24px;
   border-radius: 6px;
   background-color: var(--surface-recessed);

@@ -21,11 +21,11 @@ import { LogSessionTray } from './components/trays/LogSessionTray';
 import { PinPageTray } from './components/trays/PinPageTray';
 import { AddBookTray } from './components/trays/AddBookTray';
 import { EditBookTray } from './components/trays/EditBookTray';
-import { ReorderBooksTray } from './components/trays/ReorderBooksTray';
 import { CreateClubTray } from './components/trays/CreateClubTray';
 import { BookFolioTray } from './components/trays/BookFolioTray';
 import { AllNotesTray } from './components/trays/AllNotesTray';
 import { FinishBookTray } from './components/trays/FinishBookTray';
+import { CatalogBookInfoTray } from './components/trays/CatalogBookInfoTray';
 
 type ActiveTray =
   | 'none'
@@ -33,11 +33,17 @@ type ActiveTray =
   | 'pin'
   | 'add-book'
   | 'edit-book'
-  | 'reorder'
   | 'create-club'
   | 'folio'
   | 'all-notes'
-  | 'finish-book';
+  | 'finish-book'
+  | 'catalog-info';
+
+interface ToastState {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 export default function App() {
   const {
@@ -61,7 +67,6 @@ export default function App() {
     deleteBook,
     pauseBook,
     startOrResumeBook,
-    reorderReadingBook,
     addShelf,
     deleteShelf,
     toggleBookShelf,
@@ -78,9 +83,11 @@ export default function App() {
   const [activeTray, setActiveTray] = useState<ActiveTray>('none');
   const [addBookInitialTitle, setAddBookInitialTitle] = useState('');
   const [addBookCatalog, setAddBookCatalog] = useState<CatalogBook | null>(null);
+  const [addBookSource, setAddBookSource] = useState<'search' | 'reading'>('search');
+  const [previewCatalogBook, setPreviewCatalogBook] = useState<CatalogBook | null>(null);
   const [targetBookId, setTargetBookId] = useState<string | null>(null);
   const [finishedBookId, setFinishedBookId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pagerHandleRef = useRef<RoomPagerHandle>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -104,10 +111,23 @@ export default function App() {
   }, []);
 
   const openAddBookTray = useCallback(
-    (prefillTitle?: string, catalogBook?: CatalogBook | null) => {
+    (
+      prefillTitle?: string,
+      catalogBook?: CatalogBook | null,
+      source: 'search' | 'reading' = 'search'
+    ) => {
       setAddBookInitialTitle(prefillTitle ?? '');
       setAddBookCatalog(catalogBook ?? null);
+      setAddBookSource(source);
       openTray('add-book');
+    },
+    [openTray]
+  );
+
+  const openCatalogInfo = useCallback(
+    (catalogBook: CatalogBook) => {
+      setPreviewCatalogBook(catalogBook);
+      openTray('catalog-info');
     },
     [openTray]
   );
@@ -182,16 +202,26 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, 2400);
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setToast({
+        message,
+        actionLabel: action?.label,
+        onAction: action?.onClick,
+      });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(
+        () => {
+          setToast(null);
+          toastTimerRef.current = null;
+        },
+        action ? 3800 : 2400
+      );
+    },
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -200,6 +230,18 @@ export default function App() {
       }
     };
   }, []);
+
+  // Instant Light/Dark swap: briefly suppress CSS color transitions so every element updates in lockstep
+  const handleToggleTheme = useCallback(() => {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    toggleTheme();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+      });
+    });
+  }, [toggleTheme]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
@@ -229,6 +271,29 @@ export default function App() {
     [openBookFolio]
   );
 
+  const handleQuickAddCatalogBook = useCallback(
+    (item: CatalogBook) => {
+      const createdId = addBook({
+        title: item.title,
+        author: item.author,
+        format: item.pageCount ? 'pages' : 'percent',
+        totalPages: item.pageCount ?? 100,
+        currentPage: 0,
+        provenance: 'Paperback',
+        initialStatus: 'tbr',
+        coverMode: item.coverUrl ? 'catalog' : 'cloth',
+        coverUrl: item.coverUrl,
+        workKey: item.key,
+        isbn: item.isbn,
+      });
+      showToast(`Added “${item.title}” to Up Next`, {
+        label: 'View',
+        onClick: () => openBookFolio(createdId),
+      });
+    },
+    [addBook, showToast, openBookFolio]
+  );
+
   const handleCheckoutCopy = useCallback(
     (copy: StackCopy) => {
       checkoutStackCopy(copy, 14);
@@ -256,9 +321,41 @@ export default function App() {
         )
       : undefined;
 
+  const previewExistingBook = previewCatalogBook
+    ? state.books.find(
+        (b) =>
+          (b.workKey && b.workKey === previewCatalogBook.key) ||
+          (b.title.toLowerCase() === previewCatalogBook.title.toLowerCase() &&
+            b.author.toLowerCase() === previewCatalogBook.author.toLowerCase())
+      )
+    : undefined;
+
+  const previewMatchingCopy = previewCatalogBook
+    ? LOCAL_STACK_COPIES.find((copy) =>
+        doesStackCopyMatchBook(copy, {
+          workKey: previewCatalogBook.key,
+          title: previewCatalogBook.title,
+          author: previewCatalogBook.author,
+        })
+      )
+    : undefined;
+
   const finishedBook = finishedBookId
     ? state.books.find((b) => b.id === finishedBookId)
     : undefined;
+
+  const headerMeta =
+    activeRoom === 'reading'
+      ? readingBooks.length > 0
+        ? `${readingBooks.length} active`
+        : undefined
+      : activeRoom === 'books'
+        ? `${state.books.length} ${state.books.length === 1 ? 'book' : 'books'}`
+        : activeRoom === 'clubs'
+          ? state.stackLoans.length > 0
+            ? `${state.stackLoans.length} on loan`
+            : 'Circles & Stacks'
+          : 'Library & Catalog';
 
   return (
     <div className="app-viewport">
@@ -266,7 +363,8 @@ export default function App() {
         <TopHeader
           activeRoom={activeRoom}
           theme={state.theme}
-          onToggleTheme={toggleTheme}
+          metaText={headerMeta}
+          onToggleTheme={handleToggleTheme}
         />
 
         <RoomPager
@@ -296,11 +394,10 @@ export default function App() {
               }}
               onOpenEditBook={() => activeBook && openEditForBook(activeBook.id)}
               onOpenBookFolio={openBookFolio}
-              onOpenReorder={() => openTray('reorder')}
               onOpenClubs={() => navigateRoom('clubs')}
               onOpenLogSession={() => openTray('log')}
               onOpenPinPage={() => activeBook && openPinForBook(activeBook.id)}
-              onOpenAddBook={() => openAddBookTray()}
+              onOpenAddBook={() => openAddBookTray(undefined, null, 'reading')}
             />
           }
           books={
@@ -402,19 +499,25 @@ export default function App() {
           }
           search={
             <SearchRoom
+              isActive={activeRoom === 'search'}
               searchInputRef={searchInputRef}
               books={state.books}
               pins={state.pins}
               stackCopies={LOCAL_STACK_COPIES}
               stackLoans={state.stackLoans}
               onOpenBook={handleOpenFromSearch}
-              onAddBook={openAddBookTray}
+              onOpenCatalogInfo={openCatalogInfo}
+              onQuickAddCatalogBook={handleQuickAddCatalogBook}
+              onAddBook={(title, cat) => openAddBookTray(title, cat, 'search')}
               onCheckoutStackCopy={(copy) => {
                 const { bookId } = checkoutStackCopy(copy, 14);
-                showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`);
-                if (bookId) {
-                  navigateRoom('reading');
-                }
+                showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`, {
+                  label: 'Read',
+                  onClick: () => {
+                    if (bookId) selectBook(bookId);
+                    navigateRoom('reading');
+                  },
+                });
               }}
             />
           }
@@ -459,20 +562,64 @@ export default function App() {
           }}
         />
 
+        <CatalogBookInfoTray
+          isOpen={activeTray === 'catalog-info'}
+          catalogBook={previewCatalogBook}
+          existingBook={previewExistingBook}
+          matchingStackCopy={previewMatchingCopy}
+          isStackCopyLoaned={
+            previewMatchingCopy
+              ? state.stackLoans.some((l) => l.copyId === previewMatchingCopy.id)
+              : false
+          }
+          onClose={closeTray}
+          onOpenExistingBook={(bookId) => {
+            setTargetBookId(bookId);
+            setActiveTray('folio');
+          }}
+          onQuickAddToUpNext={handleQuickAddCatalogBook}
+          onCustomizeAdd={(enriched) => {
+            setAddBookInitialTitle(enriched.title);
+            setAddBookCatalog(enriched);
+            setAddBookSource('search');
+            setActiveTray('add-book');
+          }}
+          onCheckoutStackCopy={handleCheckoutCopy}
+        />
+
         <AddBookTray
           isOpen={activeTray === 'add-book'}
           initialTitle={addBookInitialTitle}
           initialCatalogBook={addBookCatalog}
+          shelves={state.shelves}
           onClose={closeTray}
           onSave={(payload) => {
-            addBook(payload);
-            if (payload.initialStatus === 'tbr') {
-              navigateRoom('books');
-              showToast(`Added “${payload.title}” to Up Next`);
-            } else {
+            const createdId = addBook(payload);
+            const destLabel =
+              payload.initialStatus === 'tbr'
+                ? 'Up Next'
+                : payload.initialStatus === 'finished'
+                  ? 'Finished'
+                  : 'Reading';
+
+            if (addBookSource === 'reading') {
               navigateRoom('reading');
               showToast(`Added “${payload.title}”`);
+              return;
             }
+
+            // Stay in Search so users can keep adding books; offer 1-tap View jump
+            showToast(`Added to ${destLabel}`, {
+              label: 'View',
+              onClick: () => {
+                if (payload.initialStatus === 'reading') {
+                  selectBook(createdId);
+                  navigateRoom('reading');
+                } else {
+                  openBookFolio(createdId);
+                }
+              },
+            });
           }}
         />
 
@@ -593,15 +740,6 @@ export default function App() {
           }}
         />
 
-        <ReorderBooksTray
-          isOpen={activeTray === 'reorder'}
-          books={readingBooks}
-          activeBookId={activeBook?.id ?? ''}
-          onClose={closeTray}
-          onSelect={selectBook}
-          onReorder={reorderReadingBook}
-        />
-
         <CreateClubTray
           isOpen={activeTray === 'create-club'}
           books={state.books}
@@ -613,8 +751,25 @@ export default function App() {
         />
 
         {toast && (
-          <div className="toast-banner" role="status" aria-live="polite">
-            {toast}
+          <div
+            className={`toast-banner ${toast.onAction ? '' : 'toast-banner--passive'}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span>{toast.message}</span>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                className="toast-banner__action"
+                onClick={() => {
+                  const fn = toast.onAction;
+                  setToast(null);
+                  fn?.();
+                }}
+              >
+                {toast.actionLabel} ›
+              </button>
+            )}
           </div>
         )}
       </div>

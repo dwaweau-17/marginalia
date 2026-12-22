@@ -14,6 +14,7 @@ interface CoverPickerProps {
   coverTone: CoverTone;
   onChangeMode: (mode: CoverMode) => void;
   onSelectCoverUrl: (url: string, editionPages?: number) => void;
+  onEditionsLoaded?: (editions: EditionCoverOption[]) => void;
   onUploadCover: (dataUrl: string) => void;
   onClearUpload: () => void;
   onSelectTone: (tone: CoverTone) => void;
@@ -38,6 +39,7 @@ export function CoverPicker({
   coverTone,
   onChangeMode,
   onSelectCoverUrl,
+  onEditionsLoaded,
   onUploadCover,
   onClearUpload,
   onSelectTone,
@@ -67,6 +69,7 @@ export function CoverPicker({
       const found = await fetchEditionCovers({ workKey, title, author });
       setEditions(found);
       setHasLoadedEditions(true);
+      onEditionsLoaded?.(found);
       if (found.length === 0) {
         setEditionsError('No edition covers found for this title.');
       }

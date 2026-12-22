@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { BookFormat, CoverMode, CoverTone, Provenance } from '../../types/marginalia';
+import type {
+  BookFormat,
+  CoverMode,
+  CoverTone,
+  Provenance,
+  UserShelf,
+} from '../../types/marginalia';
 import type { AddBookInput } from '../../hooks/useMarginaliaStore';
 import type { CatalogBook } from '../../utils/catalog';
 import { addDaysFromToday } from '../../utils/pacing';
@@ -12,6 +18,7 @@ interface AddBookTrayProps {
   isOpen: boolean;
   initialTitle?: string;
   initialCatalogBook?: CatalogBook | null;
+  shelves: UserShelf[];
   onClose: () => void;
   onSave: (payload: AddBookInput) => void;
 }
@@ -29,10 +36,12 @@ export function AddBookTray({
   isOpen,
   initialTitle = '',
   initialCatalogBook = null,
+  shelves,
   onClose,
   onSave,
 }: AddBookTrayProps) {
-  const [initialStatus, setInitialStatus] = useState<'reading' | 'tbr'>('reading');
+  const [initialStatus, setInitialStatus] = useState<'reading' | 'tbr' | 'finished'>('reading');
+  const [selectedShelfIds, setSelectedShelfIds] = useState<string[]>([]);
   const [format, setFormat] = useState<BookFormat>('pages');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -40,6 +49,8 @@ export function AddBookTray({
   // Print / E-Book page inputs (intentionally blank when manual)
   const [totalPagesStr, setTotalPagesStr] = useState('');
   const [currentPageStr, setCurrentPageStr] = useState('');
+  const [editionPageChips, setEditionPageChips] = useState<number[]>([]);
+  const [editionPageNote, setEditionPageNote] = useState<string | null>(null);
 
   // Audiobook time inputs (hours + minutes)
   const [totalHrsStr, setTotalHrsStr] = useState('');
@@ -66,6 +77,7 @@ export function AddBookTray({
   useEffect(() => {
     if (isOpen) {
       setInitialStatus('reading');
+      setSelectedShelfIds([]);
       setFormat('pages');
       setTitle(initialCatalogBook?.title ?? initialTitle);
       setAuthor(initialCatalogBook?.author ?? '');
@@ -73,6 +85,8 @@ export function AddBookTray({
         initialCatalogBook?.pageCount ? String(initialCatalogBook.pageCount) : ''
       );
       setCurrentPageStr('');
+      setEditionPageChips([]);
+      setEditionPageNote(null);
       setTotalHrsStr('');
       setTotalMinsStr('');
       setCurHrsStr('');
@@ -102,6 +116,12 @@ export function AddBookTray({
     }
   };
 
+  const toggleShelfSelection = (shelfId: string) => {
+    setSelectedShelfIds((prev) =>
+      prev.includes(shelfId) ? prev.filter((id) => id !== shelfId) : [...prev, shelfId]
+    );
+  };
+
   const totalUnits =
     format === 'percent'
       ? 100
@@ -115,16 +135,18 @@ export function AddBookTray({
   const currentUnits =
     initialStatus === 'tbr'
       ? 0
-      : format === 'percent'
-        ? currentPctStr === ''
-          ? 0
-          : Number(currentPctStr)
-        : format === 'audio'
-          ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
-            (curMinsStr === '' ? 0 : Number(curMinsStr))
-          : currentPageStr === ''
+      : initialStatus === 'finished'
+        ? totalUnits
+        : format === 'percent'
+          ? currentPctStr === ''
             ? 0
-            : Number(currentPageStr);
+            : Number(currentPctStr)
+          : format === 'audio'
+            ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
+              (curMinsStr === '' ? 0 : Number(curMinsStr))
+            : currentPageStr === ''
+              ? 0
+              : Number(currentPageStr);
 
   const isValid =
     title.trim().length > 0 &&
@@ -145,6 +167,13 @@ export function AddBookTray({
         ? coverUrl
         : null;
 
+  const submitLabel =
+    initialStatus === 'tbr'
+      ? 'Add to Up Next'
+      : initialStatus === 'finished'
+        ? 'Add to Finished'
+        : 'Start reading';
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isValid) return;
@@ -156,6 +185,7 @@ export function AddBookTray({
       currentPage: currentUnits,
       provenance,
       initialStatus,
+      shelfIds: selectedShelfIds,
       dueDate: initialStatus === 'reading' && provenance === 'Library Loan' ? dueDate : undefined,
       targetDate:
         initialStatus === 'reading' && provenance !== 'Library Loan' && targetDate
@@ -174,31 +204,64 @@ export function AddBookTray({
   return (
     <BaseTray isOpen={isOpen} title="Add a book" onClose={onClose}>
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        <div
-          className="books-segmented"
-          role="tablist"
-          aria-label="Where to add"
-          style={{ gridTemplateColumns: '1fr 1fr' }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={initialStatus === 'reading'}
-            className="books-segmented__tab"
-            onClick={() => setInitialStatus('reading')}
+        <div className="field-group">
+          <span className="field-label">Shelf</span>
+          <div
+            className="books-segmented"
+            role="tablist"
+            aria-label="Where to add"
+            style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}
           >
-            Start reading
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={initialStatus === 'tbr'}
-            className="books-segmented__tab"
-            onClick={() => setInitialStatus('tbr')}
-          >
-            Add to Up Next
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={initialStatus === 'reading'}
+              className="books-segmented__tab"
+              onClick={() => setInitialStatus('reading')}
+            >
+              Reading
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={initialStatus === 'tbr'}
+              className="books-segmented__tab"
+              onClick={() => setInitialStatus('tbr')}
+            >
+              Up Next
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={initialStatus === 'finished'}
+              className="books-segmented__tab"
+              onClick={() => setInitialStatus('finished')}
+            >
+              Finished
+            </button>
+          </div>
         </div>
+
+        {shelves.length > 0 && (
+          <div className="field-group">
+            <span className="field-label">Also add to shelves (optional)</span>
+            <div className="tray-chips">
+              {shelves.map((shelf) => {
+                const active = selectedShelfIds.includes(shelf.id);
+                return (
+                  <button
+                    key={shelf.id}
+                    type="button"
+                    className={`tray-chip ${active ? 'tray-chip--active' : ''}`}
+                    onClick={() => toggleShelfSelection(shelf.id)}
+                  >
+                    {active ? `✓ ${shelf.name}` : shelf.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="cover-summary-row">
           <BookCoverThumb
@@ -239,9 +302,22 @@ export function AddBookTray({
             onSelectCoverUrl={(url, edPages) => {
               setCoverUrl(url);
               setCoverMode('catalog');
-              if (edPages && format === 'pages' && !totalPagesStr) {
+              if (edPages && format === 'pages') {
                 setTotalPagesStr(String(edPages));
+                setEditionPageNote(`Page count updated to ${edPages} pp from edition`);
               }
+            }}
+            onEditionsLoaded={(editions) => {
+              const uniquePages = Array.from(
+                new Set(
+                  editions
+                    .map((e) => e.pages)
+                    .filter((p): p is number => typeof p === 'number' && p >= 10)
+                )
+              )
+                .sort((a, b) => a - b)
+                .slice(0, 6);
+              setEditionPageChips(uniquePages);
             }}
             onUploadCover={(dataUrl) => setCustomCoverDataUrl(dataUrl)}
             onClearUpload={() => {
@@ -309,22 +385,47 @@ export function AddBookTray({
         </div>
 
         {format === 'pages' ? (
-          <div className={initialStatus === 'reading' ? 'tray-grid-2' : 'field-group'}>
-            <ClearableInput
-              id="add-book-total"
-              label="Total pages"
-              value={totalPagesStr}
-              onChange={setTotalPagesStr}
-              numeric
-            />
-            {initialStatus === 'reading' && (
+          <div className="field-group" style={{ gap: '8px' }}>
+            <div className={initialStatus === 'reading' ? 'tray-grid-2' : 'field-group'}>
               <ClearableInput
-                id="add-book-current"
-                label="Current page"
-                value={currentPageStr}
-                onChange={setCurrentPageStr}
+                id="add-book-total"
+                label="Total pages"
+                value={totalPagesStr}
+                onChange={(v) => {
+                  setTotalPagesStr(v);
+                  setEditionPageNote(null);
+                }}
                 numeric
               />
+              {initialStatus === 'reading' && (
+                <ClearableInput
+                  id="add-book-current"
+                  label="Current page"
+                  value={currentPageStr}
+                  onChange={setCurrentPageStr}
+                  numeric
+                />
+              )}
+            </div>
+            {editionPageNote && <span className="field-hint">{editionPageNote}</span>}
+            {editionPageChips.length > 0 && (
+              <div className="tray-chips" aria-label="Edition page counts">
+                {editionPageChips.map((pp) => (
+                  <button
+                    key={pp}
+                    type="button"
+                    className={`tray-chip tabular-nums ${
+                      totalPagesStr === String(pp) ? 'tray-chip--active' : ''
+                    }`}
+                    onClick={() => {
+                      setTotalPagesStr(String(pp));
+                      setEditionPageNote(null);
+                    }}
+                  >
+                    {pp} pp
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         ) : format === 'audio' ? (
@@ -455,7 +556,7 @@ export function AddBookTray({
           ))}
 
         <button type="submit" className="tray-submit-btn" disabled={!isValid}>
-          {initialStatus === 'tbr' ? 'Add to Up Next' : 'Add book'}
+          {submitLabel}
         </button>
       </form>
     </BaseTray>

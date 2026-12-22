@@ -30,7 +30,6 @@ interface ReadingRoomProps {
   onPauseBook: (bookId: string) => void;
   onOpenEditBook: () => void;
   onOpenBookFolio: (bookId: string) => void;
-  onOpenReorder: () => void;
   onOpenClubs: () => void;
   onOpenLogSession: () => void;
   onOpenPinPage: () => void;
@@ -50,7 +49,6 @@ export function ReadingRoom({
   onPauseBook,
   onOpenEditBook,
   onOpenBookFolio,
-  onOpenReorder,
   onOpenClubs,
   onOpenLogSession,
   onOpenPinPage,
@@ -171,20 +169,6 @@ export function ReadingRoom({
                   onClick={() => selectDirect(book.id, idx)}
                 />
               ))}
-              <button
-                type="button"
-                className="reading-carousel__order-btn tabular-nums"
-                onClick={onOpenReorder}
-                aria-label="Reorder books"
-                title="Jump or reorder books"
-              >
-                <span>
-                  {activeIndex + 1} / {readingBooks.length}
-                </span>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
-                </svg>
-              </button>
             </div>
 
             <button
