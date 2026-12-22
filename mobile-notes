@@ -10,3 +10,18 @@ swiping side of screen towards middle which is the standard for going back on an
 close the app while in dark mode then reopen, the logo flashes the light mode logo which now that I think about, I don't know what other apps with light and dark mode do.
 opening the app fresh looks like the swipe motion is triggered and the origin is from the clubs. I don't know what it should be instead but definitely needs something else.
 books tab - notes is in a different category than up next and finished so shouldn't be in the same place as them. we'll have to figure out a better home for them
+
+12/21/2026
+switching color modes - the colors switch during a period of time instead of all instantaneously 
+adding a book - does it make sense to open to the shelf it's added to? does it make sense to allow adding books to different shelves? does it make sense to ask the user if they would like to continue adding books or just immediately jump to the shelf where the book was added to?
+edit button could be changed to the typical pencil icon and should be moved to a different location instead of in line with the pin note
+the start button should probably be bigger and the spacing between the buttons should be greater or the buttons larger
+yeah the whole folio is a bit crowded unnecessarily since there's quite a bit of room to work with
+the remove button should be red I think 
+the reading tab where the covers are shown and the shadow of the books on the side extends past the cover when an actual cover is rendered - caused by the title and the author
+does the reading order serve a purpose or could it? should the app always open on the last logged book? if the reading order doesn't matter and there's not a great use case for it, then we should remove it. if it can have a use case then that whole bottom under the book cover is crowded 
+the top bar where the tab title is shown is a bit bland - any way we can spice it up?
+the previous search isn't cleared on returning to the tab
+does the current search allow for author search or keyword search? some authors catalogs are huge and our results page seems like it could be limited. does the AI integration solve this eventually?
+the +add button first off is "plus add". is that typical for those types of buttons? it also is misleading because tapping it or the search result in general results in the same page opening. I don't think it's useless but the button could actually be used for something. quick add? regular add and tapping else where shows an info page of the book instead of just the add wizard but still allows adding from that page
+how does the page number get auto filled? is the cover selection used? does it just depend on the surface result even if there's multiple versions? is there a way to quickly change the page number instead of being stuck then having to change the number manually?
