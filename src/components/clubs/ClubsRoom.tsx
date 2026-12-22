@@ -1,7 +1,20 @@
 import { useState } from 'react';
-import type { Book, Club, ClubNote, StackCopy, StackLoan } from '../../types/marginalia';
+import type {
+  Book,
+  Club,
+  ClubNote,
+  MarginMarkKind,
+  StackCopy,
+  StackLoan,
+} from '../../types/marginalia';
 import { computePacing, getRemainingDays, isNoteUnlocked } from '../../utils/pacing';
 import { BookCoverThumb } from '../common/BookCoverThumb';
+
+const MARK_LABELS: { kind: MarginMarkKind; label: string }[] = [
+  { kind: 'felt', label: 'Felt this' },
+  { kind: 'thought', label: 'Made me think' },
+  { kind: 'different', label: 'Saw it differently' },
+];
 
 interface ClubsRoomProps {
   allBooks: Book[];
@@ -9,11 +22,14 @@ interface ClubsRoomProps {
   clubNotes: ClubNote[];
   stackCopies: StackCopy[];
   stackLoans: StackLoan[];
+  stackNoteMarks: Record<string, MarginMarkKind>;
+  appreciatedReaders: Record<string, { lastBookTitle: string; savedAt: string }>;
   onOpenBook: (bookId: string) => void;
   onOpenBookFolio: (bookId: string) => void;
   onOpenCreateClub: () => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
-  onReturnStackCopy: (copyId: string) => void;
+  onRequestReturnStackCopy: (copy: StackCopy) => void;
+  onToggleStackNoteMark: (noteId: string, mark: MarginMarkKind) => void;
 }
 
 export function ClubsRoom({
@@ -22,16 +38,25 @@ export function ClubsRoom({
   clubNotes,
   stackCopies,
   stackLoans,
+  stackNoteMarks,
+  appreciatedReaders,
   onOpenBook,
   onOpenBookFolio,
   onOpenCreateClub,
   onCheckoutStackCopy,
-  onReturnStackCopy,
+  onRequestReturnStackCopy,
+  onToggleStackNoteMark,
 }: ClubsRoomProps) {
   const [view, setView] = useState<'clubs' | 'stacks'>('clubs');
 
   const loanedCopyIds = new Set(stackLoans.map((l) => l.copyId));
-  const availableCopies = stackCopies.filter((c) => !loanedCopyIds.has(c.id));
+  const availableCopies = [...stackCopies]
+    .filter((c) => !loanedCopyIds.has(c.id))
+    .sort((a, b) => {
+      const aFav = appreciatedReaders[a.readerId] ? 1 : 0;
+      const bFav = appreciatedReaders[b.readerId] ? 1 : 0;
+      return bFav - aFav;
+    });
 
   const handlePickRandomCopy = () => {
     if (availableCopies.length === 0) return;
@@ -246,7 +271,7 @@ export function ClubsRoom({
                       <button
                         type="button"
                         className="pin-card-action"
-                        onClick={() => onReturnStackCopy(copy.id)}
+                        onClick={() => onRequestReturnStackCopy(copy)}
                       >
                         Return
                       </button>
@@ -273,6 +298,7 @@ export function ClubsRoom({
                         const anchorLabel = note.chapter
                           ? `${note.percent}% · ${note.chapter}`
                           : `${note.percent}%`;
+                        const activeMark = stackNoteMarks[note.id];
 
                         return (
                           <article
@@ -313,6 +339,29 @@ export function ClubsRoom({
                                 </div>
                               )}
                             </div>
+
+                            {!isLocked && (
+                              <div className="margin-marks-row">
+                                <div className="margin-marks-row__chips">
+                                  {MARK_LABELS.map((m) => {
+                                    const selected = activeMark === m.kind;
+                                    return (
+                                      <button
+                                        key={m.kind}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        className={`margin-mark-chip ${
+                                          selected ? 'margin-mark-chip--active' : ''
+                                        }`}
+                                        onClick={() => onToggleStackNoteMark(note.id, m.kind)}
+                                      >
+                                        {m.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
                           </article>
                         );
                       })}
@@ -345,29 +394,44 @@ export function ClubsRoom({
               </div>
             ) : (
               <div className="tbr-list">
-                {availableCopies.map((copy) => (
-                  <article key={copy.id} className="tbr-item">
-                    <BookCoverThumb
-                      title={copy.bookTitle}
-                      coverTone={copy.coverTone}
-                      size="sm"
-                    />
-                    <div className="tbr-item__info">
-                      <h3 className="tbr-item__title">{copy.bookTitle}</h3>
-                      <p className="tbr-item__meta tabular-nums">
-                        {copy.bookAuthor} · {copy.notes.length} notes by {copy.readerLabel}
-                      </p>
-                      <p className="stack-copy__note">{copy.copyNote}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="tbr-item__btn"
-                      onClick={() => onCheckoutStackCopy(copy)}
-                    >
-                      Check out
-                    </button>
-                  </article>
-                ))}
+                {availableCopies.map((copy) => {
+                  const affinity = appreciatedReaders[copy.readerId];
+                  return (
+                    <article key={copy.id} className="tbr-item">
+                      <BookCoverThumb
+                        title={copy.bookTitle}
+                        coverTone={copy.coverTone}
+                        size="sm"
+                      />
+                      <div className="tbr-item__info">
+                        <h3 className="tbr-item__title">{copy.bookTitle}</h3>
+                        <p className="tbr-item__meta tabular-nums">
+                          {copy.bookAuthor} · {copy.notes.length} notes by {copy.readerLabel}
+                        </p>
+                        <p className="stack-copy__note">{copy.copyNote}</p>
+                        <div className="tbr-item__badges" style={{ marginTop: '5px' }}>
+                          {affinity && (
+                            <span className="copy-badge copy-badge--accent">
+                              Reader you enjoyed on {affinity.lastBookTitle}
+                            </span>
+                          )}
+                          {copy.moodTags.map((tag) => (
+                            <span key={tag} className="copy-badge">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="tbr-item__btn"
+                        onClick={() => onCheckoutStackCopy(copy)}
+                      >
+                        Check out
+                      </button>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>

@@ -111,6 +111,18 @@ export function migrateStateObject(parsed: unknown): MarginaliaState | null {
     clubNotes,
     shelves: sanitizeShelves(obj.shelves),
     stackLoans: sanitizeStackLoans(obj.stackLoans),
+    stackNoteMarks:
+      obj.stackNoteMarks && typeof obj.stackNoteMarks === 'object'
+        ? obj.stackNoteMarks
+        : {},
+    appreciatedReaders:
+      obj.appreciatedReaders && typeof obj.appreciatedReaders === 'object'
+        ? obj.appreciatedReaders
+        : {},
+    returnedCopyMoods:
+      obj.returnedCopyMoods && typeof obj.returnedCopyMoods === 'object'
+        ? obj.returnedCopyMoods
+        : {},
   };
 }
 

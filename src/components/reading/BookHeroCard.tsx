@@ -37,10 +37,13 @@ export function BookHeroCard({
   const showRibbon = book.currentPage > 0;
   const ribbonHeightPx = Math.round(46 + (Math.max(0, Math.min(100, percent)) / 100) * 216);
   const audio = isAudioBook(book);
-  const stampLabel =
-    audio && book.provenance === 'Library Loan'
+  const stampLabel = book.provenance
+    ? audio && book.provenance === 'Library Loan'
       ? 'Library · Audio'
-      : book.provenance;
+      : book.provenance
+    : audio
+      ? 'Audiobook'
+      : null;
 
   const handleTouchStart = (e: TouchEvent) => {
     if (!canSwipe || e.touches.length !== 1) return;
@@ -92,92 +95,108 @@ export function BookHeroCard({
 
   return (
     <div className="book-hero-wrap">
-      <article
-        className={`book-hero book-hero--${book.coverTone} ${
-          showArtCover ? 'book-hero--art' : ''
-        } ${enterClass}`}
-        style={
-          dragOffsetX !== 0
-            ? {
-                transform: `translate3d(${dragOffsetX}px, 0, 0) scale(${dragScale}) rotate(${dragOffsetX * 0.055}deg)`,
-                transition: 'none',
-              }
-            : undefined
-        }
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
-        onClick={() => {
-          if (dragOffsetX === 0 && onOpenFolio) {
-            onOpenFolio();
-          }
-        }}
-        aria-label={`${book.title} by ${book.author}, ${percent}%`}
-      >
-        {showRibbon && (
-          <div
-            className="book-ribbon"
-            style={{ height: `${ribbonHeightPx}px` }}
-            data-testid="bookmark-ribbon"
-            data-percent={percent}
-            aria-hidden="true"
-          />
+      <div className="book-hero-stage">
+        {canSwipe && (
+          <>
+            <span className="reading-carousel__peek reading-carousel__peek--left" aria-hidden="true" />
+            <span className="reading-carousel__peek reading-carousel__peek--right" aria-hidden="true" />
+          </>
         )}
 
-        <div className="book-hero__cover">
-          {showArtCover && (
-            <>
-              <img
-                src={coverSrc!}
-                alt={`${book.title} cover`}
-                className="book-hero__art-img"
-                onError={() => setImgFailed(true)}
-              />
-              <div className="book-hero__art-scrim" aria-hidden="true" />
-            </>
+        <article
+          className={`book-hero book-hero--${book.coverTone} ${
+            showArtCover ? 'book-hero--art' : ''
+          } ${enterClass}`}
+          style={
+            dragOffsetX !== 0
+              ? {
+                  transform: `translate3d(${dragOffsetX}px, 0, 0) scale(${dragScale}) rotate(${dragOffsetX * 0.055}deg)`,
+                  transition: 'none',
+                }
+              : undefined
+          }
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          onClick={() => {
+            if (dragOffsetX === 0 && onOpenFolio) {
+              onOpenFolio();
+            }
+          }}
+          aria-label={`${book.title} by ${book.author}, ${percent}%`}
+        >
+          {showRibbon && (
+            <div
+              className="book-ribbon"
+              style={{ height: `${ribbonHeightPx}px` }}
+              data-testid="bookmark-ribbon"
+              data-percent={percent}
+              aria-hidden="true"
+            />
           )}
 
-          <div className="book-hero__spine" aria-hidden="true" />
-          {!showArtCover && <div className="book-hero__frame" aria-hidden="true" />}
+          <div className="book-hero__cover">
+            {showArtCover && (
+              <>
+                <img
+                  src={coverSrc!}
+                  alt={`${book.title} cover`}
+                  className="book-hero__art-img"
+                  onError={() => setImgFailed(true)}
+                />
+                <div className="book-hero__art-scrim" aria-hidden="true" />
+              </>
+            )}
 
-          {!showArtCover ? (
-            <div className="book-hero__meta">
-              <p className="book-hero__author">{book.author}</p>
-              <h2 className="book-hero__title">{book.title}</h2>
-              <div className="book-hero__rule" aria-hidden="true" />
+            <div className="book-hero__spine" aria-hidden="true" />
+            {!showArtCover && <div className="book-hero__frame" aria-hidden="true" />}
+
+            {!showArtCover ? (
+              <div className="book-hero__meta">
+                <p className="book-hero__author">{book.author}</p>
+                <h2 className="book-hero__title">{book.title}</h2>
+                <div className="book-hero__rule" aria-hidden="true" />
+              </div>
+            ) : (
+              <div aria-hidden="true" />
+            )}
+
+            <div className="book-hero__footer">
+              {stampLabel ? (
+                <span className="provenance-stamp">{stampLabel}</span>
+              ) : (
+                <span aria-hidden="true" />
+              )}
+              <button
+                type="button"
+                className="book-hero__edit-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit();
+                }}
+                aria-label={`Edit ${book.title}`}
+                title="Edit book"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              </button>
             </div>
-          ) : (
-            <div aria-hidden="true" />
-          )}
-
-          <div className="book-hero__footer">
-            <span className="provenance-stamp">{stampLabel}</span>
-            <button
-              type="button"
-              className="book-hero__edit-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
-              aria-label={`Edit ${book.title}`}
-              title="Edit book"
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
           </div>
-        </div>
-      </article>
+        </article>
+      </div>
 
-      {showArtCover && (
-        <div className="book-hero-caption">
-          <h2 className="book-hero-caption__title">{book.title}</h2>
-          <p className="book-hero-caption__author">{book.author}</p>
-        </div>
-      )}
+      {/* Fixed-height caption slot so switcher arrows & Log/Pin buttons never jump */}
+      <div className="book-hero-caption">
+        {showArtCover && (
+          <>
+            <h2 className="book-hero-caption__title">{book.title}</h2>
+            <p className="book-hero-caption__author">{book.author}</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

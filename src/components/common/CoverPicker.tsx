@@ -47,37 +47,57 @@ export function CoverPicker({
   const [editions, setEditions] = useState<EditionCoverOption[]>([]);
   const [loadingEditions, setLoadingEditions] = useState(false);
   const [editionsError, setEditionsError] = useState<string | null>(null);
-  const [hasLoadedEditions, setHasLoadedEditions] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const loadedKeyRef = useRef<string | null>(null);
+  const onEditionsLoadedRef = useRef(onEditionsLoaded);
+  onEditionsLoadedRef.current = onEditionsLoaded;
 
+  const lookupKey = `${workKey ?? ''}|${title.trim()}|${author.trim()}|${retryTick}`;
+
+  // Auto-load edition covers immediately when the Edition art tab is open
   useEffect(() => {
-    setEditions([]);
-    setHasLoadedEditions(false);
-    setEditionsError(null);
-  }, [workKey, title, author]);
-
-  const handleLoadEditions = async () => {
+    if (coverMode !== 'catalog') return;
     if (!workKey && !title.trim()) {
-      setEditionsError('Enter a title first to look up editions.');
+      setEditions([]);
+      setEditionsError(null);
       return;
     }
+    if (loadedKeyRef.current === lookupKey) return;
+
+    const controller = new AbortController();
     setLoadingEditions(true);
     setEditionsError(null);
-    try {
-      const found = await fetchEditionCovers({ workKey, title, author });
-      setEditions(found);
-      setHasLoadedEditions(true);
-      onEditionsLoaded?.(found);
-      if (found.length === 0) {
-        setEditionsError('No edition covers found for this title.');
-      }
-    } catch {
-      setEditionsError('Could not load editions right now (offline or unavailable).');
-    } finally {
-      setLoadingEditions(false);
-    }
+
+    fetchEditionCovers({ workKey, title, author }, controller.signal)
+      .then((found) => {
+        if (controller.signal.aborted) return;
+        loadedKeyRef.current = lookupKey;
+        setEditions(found);
+        onEditionsLoadedRef.current?.(found);
+        if (found.length === 0) {
+          setEditionsError('No edition covers found for this title.');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setEditionsError('Could not load editions right now.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingEditions(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [coverMode, lookupKey, workKey, title, author]);
+
+  const handleRetryEditions = () => {
+    loadedKeyRef.current = null;
+    setRetryTick((n) => n + 1);
   };
 
   const handleFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -136,37 +156,11 @@ export function CoverPicker({
 
       {coverMode === 'catalog' && (
         <div className="cover-picker__panel">
-          <div className="cover-picker__row">
-            {coverUrl ? (
-              <img src={coverUrl} alt="Selected edition cover" className="cover-picker__current" />
-            ) : (
-              <span className="cover-picker__empty-art">No art</span>
-            )}
-            <div className="cover-picker__actions">
-              <button
-                type="button"
-                className="tray-outline-btn"
-                style={{ height: '34px', fontSize: '0.76rem' }}
-                onClick={handleLoadEditions}
-                disabled={loadingEditions}
-              >
-                {loadingEditions
-                  ? 'Finding editions…'
-                  : hasLoadedEditions
-                    ? 'Refresh editions'
-                    : coverUrl
-                      ? 'Switch edition art'
-                      : 'Find edition covers'}
-              </button>
-              <span className="field-hint">
-                Pick the cover that matches your copy.
-              </span>
-            </div>
-          </div>
-
-          {editionsError && <p className="field-hint">{editionsError}</p>}
-
-          {editions.length > 0 && (
+          {loadingEditions ? (
+            <p className="field-hint" style={{ margin: '4px 0' }}>
+              Loading edition covers…
+            </p>
+          ) : editions.length > 0 ? (
             <div className="edition-strip" role="listbox" aria-label="Edition covers">
               {editions.map((ed) => {
                 const isSelected = coverUrl === ed.coverUrl;
@@ -199,6 +193,22 @@ export function CoverPicker({
                 );
               })}
             </div>
+          ) : (
+            <div className="cover-picker__empty-row">
+              <span className="field-hint">
+                {editionsError ??
+                  (!title.trim() ? 'Enter a title first.' : 'No editions found.')}
+              </span>
+              {editionsError && (
+                <button
+                  type="button"
+                  className="due-slip__edit-btn"
+                  onClick={handleRetryEditions}
+                >
+                  Retry
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -216,11 +226,10 @@ export function CoverPicker({
               <span className="cover-picker__empty-art">Photo</span>
             )}
             <div className="cover-picker__actions">
-              <div style={{ display: 'flex', gap: '6px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <button
                   type="button"
-                  className="tray-outline-btn"
-                  style={{ height: '34px', fontSize: '0.76rem' }}
+                  className="cover-action-btn"
                   onClick={() => fileRef.current?.click()}
                   disabled={uploading}
                 >
@@ -234,7 +243,7 @@ export function CoverPicker({
                   <button
                     type="button"
                     className="tray-danger-btn"
-                    style={{ height: '34px', fontSize: '0.75rem', padding: '0 10px' }}
+                    style={{ height: '36px', fontSize: '0.76rem', padding: '0 10px' }}
                     onClick={onClearUpload}
                   >
                     Remove
@@ -242,7 +251,7 @@ export function CoverPicker({
                 )}
               </div>
               <span className="field-hint">
-                Saved only on this device — never shared publicly.
+                Saved only on this device.
               </span>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type {
   Book,
+  MarginMarkKind,
   MarginPin,
   ReadingSession,
   StackCopy,
@@ -24,6 +25,12 @@ import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
 
+const MARK_LABELS: { kind: MarginMarkKind; label: string }[] = [
+  { kind: 'felt', label: 'Felt this' },
+  { kind: 'thought', label: 'Made me think' },
+  { kind: 'different', label: 'Saw it differently' },
+];
+
 interface BookFolioTrayProps {
   isOpen: boolean;
   book: Book | undefined;
@@ -32,18 +39,21 @@ interface BookFolioTrayProps {
   shelves: UserShelf[];
   activeLoan?: StackLoan;
   loanedCopy?: StackCopy;
-  availableCopy?: StackCopy;
+  availableCopies: StackCopy[];
+  stackNoteMarks: Record<string, MarginMarkKind>;
+  appreciatedReaders: Record<string, { lastBookTitle: string; savedAt: string }>;
   onClose: () => void;
-  onPinNote: (bookId: string) => void;
+  onPinNote: (bookId: string, presetPercent?: number) => void;
   onEditBook: (bookId: string) => void;
+  onManageShelves: (bookId: string) => void;
   onStartOrResume: (bookId: string) => void;
   onOpenInReading: (bookId: string) => void;
   onEditPin: (pinId: string, updates: EditPinInput) => void;
   onDeletePin: (pinId: string) => void;
   onUpdateFinalImpression: (bookId: string, text: string) => void;
-  onToggleShelf: (bookId: string, shelfId: string) => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
-  onReturnStackCopy: (copyId: string) => void;
+  onRequestReturnStackCopy: (copy: StackCopy) => void;
+  onToggleStackNoteMark: (noteId: string, mark: MarginMarkKind) => void;
 }
 
 type FolioSection = 'notes' | 'copy';
@@ -56,22 +66,26 @@ export function BookFolioTray({
   shelves,
   activeLoan,
   loanedCopy,
-  availableCopy,
+  availableCopies,
+  stackNoteMarks,
+  appreciatedReaders,
   onClose,
   onPinNote,
   onEditBook,
+  onManageShelves,
   onStartOrResume,
   onOpenInReading,
   onEditPin,
   onDeletePin,
   onUpdateFinalImpression,
-  onToggleShelf,
   onCheckoutStackCopy,
-  onReturnStackCopy,
+  onRequestReturnStackCopy,
+  onToggleStackNoteMark,
 }: BookFolioTrayProps) {
   const [section, setSection] = useState<FolioSection>('notes');
   const [kindFilter, setKindFilter] = useState<'all' | 'note' | 'quote'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [copyIndex, setCopyIndex] = useState(0);
   const [editingPinId, setEditingPinId] = useState<string | null>(null);
   const [editPageStr, setEditPageStr] = useState('');
   const [editHrsStr, setEditHrsStr] = useState('');
@@ -86,6 +100,7 @@ export function BookFolioTray({
       setSection('notes');
       setKindFilter('all');
       setSearchQuery('');
+      setCopyIndex(0);
       setEditingPinId(null);
       setEditingClosing(false);
       setClosingDraft(book?.finalImpression ?? '');
@@ -127,6 +142,8 @@ export function BookFolioTray({
           : book.status === 'dnf'
             ? `DNF · ${percent}%`
             : 'Up Next';
+
+  const assignedShelves = shelves.filter((s) => book.shelfIds?.includes(s.id));
 
   const startEditPin = (pin: MarginPin) => {
     setEditingPinId(pin.id);
@@ -171,6 +188,19 @@ export function BookFolioTray({
     setEditingPinId(null);
   };
 
+  const orderedAvailableCopies = [...availableCopies].sort((a, b) => {
+    const aFav = appreciatedReaders[a.readerId] ? 1 : 0;
+    const bFav = appreciatedReaders[b.readerId] ? 1 : 0;
+    return bFav - aFav;
+  });
+  const surfacedCopy =
+    orderedAvailableCopies.length > 0
+      ? orderedAvailableCopies[copyIndex % orderedAvailableCopies.length]
+      : undefined;
+  const surfacedAffinity = surfacedCopy
+    ? appreciatedReaders[surfacedCopy.readerId]
+    : undefined;
+
   const loanDaysLeft = activeLoan ? getRemainingDays(activeLoan.dueAt) : null;
   const sortedCopyNotes = loanedCopy
     ? [...loanedCopy.notes].sort((a, b) => a.percent - b.percent)
@@ -188,27 +218,11 @@ export function BookFolioTray({
           ? 'Read again'
           : 'Start reading';
 
-  const editHeaderButton = (
-    <button
-      type="button"
-      className="tray-icon-btn"
-      onClick={() => onEditBook(book.id)}
-      aria-label={`Edit ${book.title}`}
-      title="Edit book"
-    >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-      </svg>
-    </button>
-  );
-
   return (
     <BaseTray
       isOpen={isOpen}
       title={book.title}
       subtitle={`${book.author} · ${formatTotalLength(book)}`}
-      headerAction={editHeaderButton}
       onClose={onClose}
     >
       <div className="folio-stack">
@@ -220,11 +234,28 @@ export function BookFolioTray({
             size="lg"
           />
           <div className="folio-hero__info">
-            <div className="tbr-item__badges">
-              <span className="copy-badge copy-badge--accent tabular-nums">
-                {statusText}
-              </span>
-              <span className="copy-badge">{book.provenance}</span>
+            <div className="folio-hero__top-row">
+              <div className="tbr-item__badges">
+                <span className="copy-badge copy-badge--accent tabular-nums">
+                  {statusText}
+                </span>
+                {book.provenance && (
+                  <span className="copy-badge">{book.provenance}</span>
+                )}
+              </div>
+              {/* Pencil edit icon positioned safely away from the tray close '×' */}
+              <button
+                type="button"
+                className="tray-icon-btn"
+                onClick={() => onEditBook(book.id)}
+                aria-label={`Edit ${book.title}`}
+                title="Edit book"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              </button>
             </div>
             <p className="folio-hero__detail tabular-nums">
               {book.status === 'tbr'
@@ -239,7 +270,7 @@ export function BookFolioTray({
           </div>
         </div>
 
-        {/* Dedicated spacious thumb-friendly action row */}
+        {/* Spacious thumb-friendly action row */}
         <div className="folio-action-bar">
           <button
             type="button"
@@ -264,27 +295,24 @@ export function BookFolioTray({
           </button>
         </div>
 
-        {/* Custom shelf assignment chips */}
-        {shelves.length > 0 && (
-          <div className="folio-shelves">
-            <span className="field-label">Shelves</span>
-            <div className="tray-chips">
-              {shelves.map((shelf) => {
-                const active = book.shelfIds?.includes(shelf.id) ?? false;
-                return (
-                  <button
-                    key={shelf.id}
-                    type="button"
-                    className={`tray-chip ${active ? 'tray-chip--active' : ''}`}
-                    onClick={() => onToggleShelf(book.id, shelf.id)}
-                  >
-                    {active ? `✓ ${shelf.name}` : shelf.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        {/* Scalable Shelf Assignment Row (opens scrollable ShelfPickerTray) */}
+        <button
+          type="button"
+          className="disclosure-bar"
+          onClick={() => onManageShelves(book.id)}
+        >
+          <span>
+            Shelves:{' '}
+            <strong>
+              {assignedShelves.length > 0
+                ? assignedShelves.map((s) => s.name).join(', ')
+                : statusText.split(' · ')[0]}
+            </strong>
+          </span>
+          <span className="club-bridge-btn__right" style={{ fontSize: '0.74rem' }}>
+            Edit ›
+          </span>
+        </button>
 
         {/* Closing thought on Finished / DNF books */}
         {(book.status === 'finished' || book.status === 'dnf') && (
@@ -371,26 +399,61 @@ export function BookFolioTray({
             </button>
           </div>
         ) : (
-          availableCopy && (
-            <div className="stack-offer-bar">
-              <div>
-                <span className="stack-offer-bar__title">
-                  Annotated copy available in The Stacks
-                </span>
-                <span className="stack-offer-bar__sub">
-                  Marked by {availableCopy.readerLabel} · {availableCopy.notes.length} notes
-                </span>
+          surfacedCopy && (
+            <div className="stack-offer-card">
+              <div className="stack-offer-card__top">
+                <div>
+                  <span className="stack-offer-bar__title">
+                    {orderedAvailableCopies.length > 1
+                      ? `${orderedAvailableCopies.length} annotated copies in The Stacks`
+                      : 'Annotated copy in The Stacks'}
+                  </span>
+                  <span className="stack-offer-bar__sub">
+                    Marked by {surfacedCopy.readerLabel} · {surfacedCopy.notes.length} notes
+                  </span>
+                </div>
+                <div className="stack-offer-card__controls">
+                  {orderedAvailableCopies.length > 1 && (
+                    <button
+                      type="button"
+                      className="stack-shuffle-btn"
+                      onClick={() => setCopyIndex((i) => i + 1)}
+                      aria-label="Try another copy"
+                      title="Try another copy"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <path d="M21 3v6h-6" />
+                      </svg>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="tbr-item__btn"
+                    onClick={() => {
+                      onCheckoutStackCopy(surfacedCopy);
+                      setSection('copy');
+                    }}
+                  >
+                    Check out
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                className="tbr-item__btn"
-                onClick={() => {
-                  onCheckoutStackCopy(availableCopy);
-                  setSection('copy');
-                }}
-              >
-                Check out
-              </button>
+              <p className="stack-copy__note" style={{ margin: 0 }}>
+                {surfacedCopy.copyNote}
+              </p>
+              <div className="tbr-item__badges">
+                {surfacedAffinity && (
+                  <span className="copy-badge copy-badge--accent">
+                    Reader you enjoyed on {surfacedAffinity.lastBookTitle}
+                  </span>
+                )}
+                {surfacedCopy.moodTags.map((tag) => (
+                  <span key={tag} className="copy-badge">
+                    {tag}
+                  </span>
+                ))}
+              </div>
             </div>
           )
         )}
@@ -559,15 +622,12 @@ export function BookFolioTray({
               <span className="club-status-bar__text">
                 Marked by {loanedCopy.readerLabel}
                 {loanDaysLeft !== null &&
-                  ` · ${loanDaysLeft <= 0 ? 'Due today' : `${loanDaysLeft}d left on loan`}`}
+                  ` · ${loanDaysLeft <= 0 ? 'Due today' : `${loanDaysLeft}d left`}`}
               </span>
               <button
                 type="button"
                 className="club-open-book-btn"
-                onClick={() => {
-                  onReturnStackCopy(loanedCopy.id);
-                  setSection('notes');
-                }}
+                onClick={() => onRequestReturnStackCopy(loanedCopy)}
               >
                 Return copy
               </button>
@@ -582,6 +642,7 @@ export function BookFolioTray({
                 const anchorLabel = note.chapter
                   ? `${note.percent}% · ${note.chapter}`
                   : `${note.percent}%`;
+                const activeMark = stackNoteMarks[note.id];
 
                 return (
                   <article
@@ -623,6 +684,36 @@ export function BookFolioTray({
                         </div>
                       )}
                     </div>
+
+                    {!isLocked && (
+                      <div className="margin-marks-row">
+                        <div className="margin-marks-row__chips">
+                          {MARK_LABELS.map((m) => {
+                            const selected = activeMark === m.kind;
+                            return (
+                              <button
+                                key={m.kind}
+                                type="button"
+                                aria-pressed={selected}
+                                className={`margin-mark-chip ${
+                                  selected ? 'margin-mark-chip--active' : ''
+                                }`}
+                                onClick={() => onToggleStackNoteMark(note.id, m.kind)}
+                              >
+                                {m.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          className="pin-card-action"
+                          onClick={() => onPinNote(book.id, note.percent)}
+                        >
+                          Add my note
+                        </button>
+                      </div>
+                    )}
                   </article>
                 );
               })}

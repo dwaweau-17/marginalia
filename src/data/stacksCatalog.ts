@@ -1,14 +1,27 @@
-import type { Book, StackCopy } from '../types/marginalia';
+import type { Book, StackCopy, StackMoodTag } from '../types/marginalia';
 import { normalizeBookKey } from '../utils/pacing';
+
+export const STACK_MOOD_OPTIONS: StackMoodTag[] = [
+  'Analytical',
+  'Emotional',
+  'Quote-heavy',
+  'Dry humor',
+  'Reflective',
+  'Re-read',
+];
 
 /**
  * Handcrafted local sample annotated copies for prototyping The Stacks.
  * Zero star ratings, zero popularity metrics — just real-feeling margin notes
  * that quietly unlock % by % as you read.
+ * Note: Piranesi has two distinct copies to demo the shuffle (`↻`) interaction,
+ * and reader `reader-mk` annotated both Piranesi and Invisible Cities to demo
+ * anonymous silent reader affinity!
  */
 export const LOCAL_STACK_COPIES: StackCopy[] = [
   {
     id: 'stack-piranesi-mk',
+    readerId: 'reader-mk',
     workKey: '/works/OL20881964W',
     bookTitle: 'Piranesi',
     bookAuthor: 'Susanna Clarke',
@@ -16,6 +29,7 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
     readerLabel: 'M. K.',
     readerInitials: 'MK',
     copyNote: 'Read slowly over three rainy evenings.',
+    moodTags: ['Reflective', 'Quote-heavy'],
     coverTone: 'olive',
     notes: [
       {
@@ -63,7 +77,58 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
     ],
   },
   {
+    id: 'stack-piranesi-dj',
+    readerId: 'reader-dj',
+    workKey: '/works/OL20881964W',
+    bookTitle: 'Piranesi',
+    bookAuthor: 'Susanna Clarke',
+    defaultPages: 245,
+    readerLabel: 'D. J.',
+    readerInitials: 'DJ',
+    copyNote: 'Second reading — tracking every clue about the Other.',
+    moodTags: ['Analytical', 'Re-read'],
+    coverTone: 'slate',
+    notes: [
+      {
+        id: 'sn-pir2-1',
+        percent: 8,
+        chapter: 'Part 1',
+        kind: 'note',
+        text: 'On a re-read, every single item the Other supplies (polished shoes, batteries, dry bowls) practically shouts the twist.',
+      },
+      {
+        id: 'sn-pir2-2',
+        percent: 33,
+        chapter: 'Part 2',
+        kind: 'note',
+        text: 'Look at the albatross nesting schedule — Clarke sneaks the exact timeline into his bird observations.',
+      },
+      {
+        id: 'sn-pir2-3',
+        percent: 55,
+        chapter: 'Part 3',
+        kind: 'note',
+        text: 'The sudden shift in handwriting voice when he quotes Ketterley’s older journal is masterclass pacing.',
+      },
+      {
+        id: 'sn-pir2-4',
+        percent: 79,
+        chapter: 'Part 5',
+        kind: 'note',
+        text: 'Raphael’s kindness feels grounded and ordinary on purpose — the exact foil to Ketterley’s obsession with grand secrets.',
+      },
+      {
+        id: 'sn-pir2-5',
+        percent: 94,
+        chapter: 'Part 7',
+        kind: 'note',
+        text: 'Notice he stops capitalizing some nouns near the end, except the ones that still matter most.',
+      },
+    ],
+  },
+  {
     id: 'stack-lefthand-hr',
+    readerId: 'reader-hr',
     workKey: '/works/OL59863W',
     bookTitle: 'The Left Hand of Darkness',
     bookAuthor: 'Ursula K. Le Guin',
@@ -71,6 +136,7 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
     readerLabel: 'H. Rivera',
     readerInitials: 'HR',
     copyNote: 'Margins penciled on a winter flight.',
+    moodTags: ['Analytical', 'Quote-heavy'],
     coverTone: 'slate',
     notes: [
       {
@@ -118,14 +184,16 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
     ],
   },
   {
-    id: 'stack-cities-anon',
+    id: 'stack-cities-mk',
+    readerId: 'reader-mk',
     workKey: '/works/OL15808W',
     bookTitle: 'Invisible Cities',
     bookAuthor: 'Italo Calvino',
     defaultPages: 165,
-    readerLabel: 'A Reader',
-    readerInitials: 'AR',
+    readerLabel: 'M. K.',
+    readerInitials: 'MK',
     copyNote: 'One or two cities each morning with coffee.',
+    moodTags: ['Reflective', 'Quote-heavy'],
     coverTone: 'ochre',
     notes: [
       {
@@ -167,6 +235,7 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
   },
   {
     id: 'stack-shadow-sl',
+    readerId: 'reader-sl',
     workKey: '/works/OL1807587W',
     bookTitle: 'The Shadow of the Wind',
     bookAuthor: 'Carlos Ruiz Zafón',
@@ -174,6 +243,7 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
     readerLabel: 'S. Lin',
     readerInitials: 'SL',
     copyNote: 'Second reading, five years later.',
+    moodTags: ['Emotional', 'Re-read'],
     coverTone: 'charcoal',
     notes: [
       {
@@ -226,6 +296,13 @@ export function doesStackCopyMatchBook(
     normalizeBookKey(copy.bookTitle, copy.bookAuthor) ===
     normalizeBookKey(book.title, book.author)
   );
+}
+
+export function findMatchingStackCopies(
+  book: Pick<Book, 'workKey' | 'title' | 'author'>,
+  copies: StackCopy[] = LOCAL_STACK_COPIES
+): StackCopy[] {
+  return copies.filter((copy) => doesStackCopyMatchBook(copy, book));
 }
 
 export function getStackCopyById(copyId: string): StackCopy | undefined {

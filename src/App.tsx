@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Book, RoomId, StackCopy } from './types/marginalia';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Book, BookStatus, RoomId, StackCopy } from './types/marginalia';
 import { useMarginaliaStore } from './hooks/useMarginaliaStore';
 import { parseBackupState } from './utils/storage';
 import { formatPosition, toLocalDateISO } from './utils/pacing';
 import type { CatalogBook } from './utils/catalog';
 import {
-  doesStackCopyMatchBook,
-  getStackCopyById,
+  findMatchingStackCopies,
   LOCAL_STACK_COPIES,
 } from './data/stacksCatalog';
 import { createRichSampleState } from './data/richSeed';
@@ -26,6 +25,9 @@ import { BookFolioTray } from './components/trays/BookFolioTray';
 import { AllNotesTray } from './components/trays/AllNotesTray';
 import { FinishBookTray } from './components/trays/FinishBookTray';
 import { CatalogBookInfoTray } from './components/trays/CatalogBookInfoTray';
+import { ShelfPickerTray } from './components/trays/ShelfPickerTray';
+import { VerifyLengthTray } from './components/trays/VerifyLengthTray';
+import { ReturnStackCopyTray } from './components/trays/ReturnStackCopyTray';
 
 type ActiveTray =
   | 'none'
@@ -37,13 +39,20 @@ type ActiveTray =
   | 'folio'
   | 'all-notes'
   | 'finish-book'
-  | 'catalog-info';
+  | 'catalog-info'
+  | 'shelf-picker'
+  | 'verify-length'
+  | 'return-copy';
 
 interface ToastState {
   message: string;
   actionLabel?: string;
   onAction?: () => void;
 }
+
+type ShelfPickerContext =
+  | { kind: 'catalog'; catalogBook: CatalogBook; editionVerified: boolean }
+  | { kind: 'book'; bookId: string };
 
 export default function App() {
   const {
@@ -62,6 +71,9 @@ export default function App() {
     deletePin,
     addBook,
     editBook,
+    verifyBookLength,
+    markBookFinished,
+    updateBookShelves,
     updateFinalImpression,
     markBookDnf,
     deleteBook,
@@ -69,10 +81,10 @@ export default function App() {
     startOrResumeBook,
     addShelf,
     deleteShelf,
-    toggleBookShelf,
     addClub,
     checkoutStackCopy,
-    returnStackCopy,
+    toggleStackNoteMark,
+    returnStackCopyWithFeedback,
     updateOwnerName,
     importState,
     resetDemoData,
@@ -85,8 +97,13 @@ export default function App() {
   const [addBookCatalog, setAddBookCatalog] = useState<CatalogBook | null>(null);
   const [addBookSource, setAddBookSource] = useState<'search' | 'reading'>('search');
   const [previewCatalogBook, setPreviewCatalogBook] = useState<CatalogBook | null>(null);
+  const [shelfPickerCtx, setShelfPickerCtx] = useState<ShelfPickerContext | null>(null);
   const [targetBookId, setTargetBookId] = useState<string | null>(null);
+  const [pinPresetPercent, setPinPresetPercent] = useState<number | undefined>(undefined);
   const [finishedBookId, setFinishedBookId] = useState<string | null>(null);
+  const [verifyLengthBookId, setVerifyLengthBookId] = useState<string | null>(null);
+  const [verifyLengthContext, setVerifyLengthContext] = useState<string | undefined>(undefined);
+  const [returningCopy, setReturningCopy] = useState<StackCopy | undefined>(undefined);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pagerHandleRef = useRef<RoomPagerHandle>(null);
@@ -100,6 +117,20 @@ export default function App() {
 
   activeTrayRef.current = activeTray;
   activeRoomRef.current = activeRoom;
+
+  // Merge any borrower-contributed mood tags into the local Stacks catalog
+  const liveStackCopies = useMemo(() => {
+    const feedback = state.returnedCopyMoods ?? {};
+    return LOCAL_STACK_COPIES.map((copy) => {
+      const added = feedback[copy.id];
+      if (!added || added.length === 0) return copy;
+      const merged = Array.from(new Set([...added, ...copy.moodTags])).slice(0, 3);
+      return { ...copy, moodTags: merged };
+    });
+  }, [state.returnedCopyMoods]);
+
+  const stackNoteMarks = state.stackNoteMarks ?? {};
+  const appreciatedReaders = state.appreciatedReaders ?? {};
 
   const openTray = useCallback((tray: ActiveTray) => {
     if (tray === 'none') return;
@@ -149,8 +180,9 @@ export default function App() {
   );
 
   const openPinForBook = useCallback(
-    (bookId: string) => {
+    (bookId: string, presetPct?: number) => {
       setTargetBookId(bookId);
+      setPinPresetPercent(presetPct);
       openTray('pin');
     },
     [openTray]
@@ -231,7 +263,7 @@ export default function App() {
     };
   }, []);
 
-  // Instant Light/Dark swap: briefly suppress CSS color transitions so every element updates in lockstep
+  // Instant Light/Dark swap: suppress transitions for 1 frame so every element snaps together
   const handleToggleTheme = useCallback(() => {
     const root = document.documentElement;
     root.classList.add('theme-switching');
@@ -259,7 +291,6 @@ export default function App() {
   const handleReselectRoom = useCallback((room: RoomId) => {
     pagerHandleRef.current?.scrollRoomToTop(room);
     if (room === 'search') {
-      // Focus synchronously inside tap gesture so mobile OS opens the keyboard cleanly
       searchInputRef.current?.focus();
     }
   }, []);
@@ -271,55 +302,112 @@ export default function App() {
     [openBookFolio]
   );
 
-  const handleQuickAddCatalogBook = useCallback(
-    (item: CatalogBook) => {
+  const addCatalogBookDirect = useCallback(
+    (
+      item: CatalogBook,
+      status: BookStatus,
+      shelfIds: string[],
+      editionVerified: boolean
+    ) => {
+      const normalizedStatus = status === 'paused' ? 'tbr' : status;
       const createdId = addBook({
         title: item.title,
         author: item.author,
         format: item.pageCount ? 'pages' : 'percent',
         totalPages: item.pageCount ?? 100,
         currentPage: 0,
-        provenance: 'Paperback',
-        initialStatus: 'tbr',
+        provenance: undefined,
+        lengthVerified: editionVerified || !item.pageCount,
+        initialStatus: normalizedStatus,
+        shelfIds,
         coverMode: item.coverUrl ? 'catalog' : 'cloth',
         coverUrl: item.coverUrl,
         workKey: item.key,
         isbn: item.isbn,
       });
-      showToast(`Added “${item.title}” to Up Next`, {
+
+      const destLabel =
+        normalizedStatus === 'tbr'
+          ? 'Up Next'
+          : normalizedStatus === 'finished'
+            ? 'Finished'
+            : normalizedStatus === 'dnf'
+              ? 'DNF'
+              : 'Reading';
+
+      showToast(`Added to ${destLabel}`, {
         label: 'View',
-        onClick: () => openBookFolio(createdId),
+        onClick: () => {
+          if (normalizedStatus === 'reading') {
+            selectBook(createdId);
+            navigateRoom('reading');
+          } else {
+            openBookFolio(createdId);
+          }
+        },
       });
     },
-    [addBook, showToast, openBookFolio]
+    [addBook, showToast, selectBook, navigateRoom, openBookFolio]
+  );
+
+  const handleQuickAddCatalogBook = useCallback(
+    (item: CatalogBook) => {
+      addCatalogBookDirect(item, 'tbr', [], false);
+    },
+    [addCatalogBookDirect]
   );
 
   const handleCheckoutCopy = useCallback(
     (copy: StackCopy) => {
-      checkoutStackCopy(copy, 14);
-      showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`);
+      const { bookId, needsLengthCheck } = checkoutStackCopy(copy, 14);
+      if (needsLengthCheck && bookId) {
+        setVerifyLengthBookId(bookId);
+        setVerifyLengthContext(
+          `Notes from ${copy.readerLabel} unlock by percentage. Double-check the last numbered page in your copy so spoilers stay locked.`
+        );
+        openTray('verify-length');
+      } else {
+        showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`, {
+          label: 'Read',
+          onClick: () => {
+            if (bookId) selectBook(bookId);
+            navigateRoom('reading');
+          },
+        });
+      }
     },
-    [checkoutStackCopy, showToast]
+    [checkoutStackCopy, openTray, showToast, selectBook, navigateRoom]
+  );
+
+  const handleRequestReturnCopy = useCallback(
+    (copy: StackCopy) => {
+      setReturningCopy(copy);
+      openTray('return-copy');
+    },
+    [openTray]
   );
 
   const focusedBook =
     (targetBookId ? state.books.find((b) => b.id === targetBookId) : undefined) ??
     activeBook;
 
+  const loanedCopyIds = useMemo(
+    () => new Set(state.stackLoans.map((l) => l.copyId)),
+    [state.stackLoans]
+  );
+
   const folioActiveLoan = focusedBook
     ? state.stackLoans.find((l) => l.bookId === focusedBook.id)
     : undefined;
   const folioLoanedCopy = folioActiveLoan
-    ? getStackCopyById(folioActiveLoan.copyId)
+    ? liveStackCopies.find((c) => c.id === folioActiveLoan.copyId)
     : undefined;
-  const folioAvailableCopy =
+  const folioAvailableCopies =
     focusedBook && !folioActiveLoan
-      ? LOCAL_STACK_COPIES.find(
-          (copy) =>
-            doesStackCopyMatchBook(copy, focusedBook) &&
-            !state.stackLoans.some((l) => l.copyId === copy.id)
+      ? findMatchingStackCopies(focusedBook, liveStackCopies).filter(
+          (copy) => !loanedCopyIds.has(copy.id)
         )
-      : undefined;
+      : [];
 
   const previewExistingBook = previewCatalogBook
     ? state.books.find(
@@ -330,14 +418,24 @@ export default function App() {
       )
     : undefined;
 
-  const previewMatchingCopy = previewCatalogBook
-    ? LOCAL_STACK_COPIES.find((copy) =>
-        doesStackCopyMatchBook(copy, {
+  const previewMatchingCopies = previewCatalogBook
+    ? findMatchingStackCopies(
+        {
           workKey: previewCatalogBook.key,
           title: previewCatalogBook.title,
           author: previewCatalogBook.author,
-        })
+        },
+        liveStackCopies
       )
+    : [];
+
+  const shelfPickerBook =
+    shelfPickerCtx?.kind === 'book'
+      ? state.books.find((b) => b.id === shelfPickerCtx.bookId)
+      : undefined;
+
+  const verifyLengthBook = verifyLengthBookId
+    ? state.books.find((b) => b.id === verifyLengthBookId)
     : undefined;
 
   const finishedBook = finishedBookId
@@ -380,7 +478,7 @@ export default function App() {
               clubs={state.clubs}
               clubNotes={state.clubNotes}
               stackLoans={state.stackLoans}
-              stackCopies={LOCAL_STACK_COPIES}
+              stackCopies={liveStackCopies}
               onSelectBook={selectBook}
               onUpdateDate={updateBookDate}
               onPauseBook={(bookId) => {
@@ -477,8 +575,10 @@ export default function App() {
               allBooks={state.books}
               clubs={state.clubs}
               clubNotes={state.clubNotes}
-              stackCopies={LOCAL_STACK_COPIES}
+              stackCopies={liveStackCopies}
               stackLoans={state.stackLoans}
+              stackNoteMarks={stackNoteMarks}
+              appreciatedReaders={appreciatedReaders}
               onOpenBook={(bookId) => {
                 const target = state.books.find((b) => b.id === bookId);
                 if (target && (target.status === 'paused' || target.status === 'tbr')) {
@@ -491,10 +591,8 @@ export default function App() {
               onOpenBookFolio={openBookFolio}
               onOpenCreateClub={() => openTray('create-club')}
               onCheckoutStackCopy={handleCheckoutCopy}
-              onReturnStackCopy={(copyId) => {
-                returnStackCopy(copyId);
-                showToast('Copy returned to The Stacks');
-              }}
+              onRequestReturnStackCopy={handleRequestReturnCopy}
+              onToggleStackNoteMark={toggleStackNoteMark}
             />
           }
           search={
@@ -503,22 +601,13 @@ export default function App() {
               searchInputRef={searchInputRef}
               books={state.books}
               pins={state.pins}
-              stackCopies={LOCAL_STACK_COPIES}
+              stackCopies={liveStackCopies}
               stackLoans={state.stackLoans}
               onOpenBook={handleOpenFromSearch}
               onOpenCatalogInfo={openCatalogInfo}
               onQuickAddCatalogBook={handleQuickAddCatalogBook}
               onAddBook={(title, cat) => openAddBookTray(title, cat, 'search')}
-              onCheckoutStackCopy={(copy) => {
-                const { bookId } = checkoutStackCopy(copy, 14);
-                showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`, {
-                  label: 'Read',
-                  onClick: () => {
-                    if (bookId) selectBook(bookId);
-                    navigateRoom('reading');
-                  },
-                });
-              }}
+              onCheckoutStackCopy={handleCheckoutCopy}
             />
           }
         />
@@ -543,7 +632,10 @@ export default function App() {
               return true;
             }
             if (target) {
-              showToast(`Saved · ${formatPosition(target, payload.toPage)}`);
+              const displayBook = payload.overrideFormat
+                ? { ...target, format: payload.overrideFormat }
+                : target;
+              showToast(`Saved · ${formatPosition(displayBook, payload.toPage)}`);
             }
             return false;
           }}
@@ -552,10 +644,12 @@ export default function App() {
         <PinPageTray
           isOpen={activeTray === 'pin'}
           book={focusedBook}
+          presetPercent={pinPresetPercent}
           onClose={closeTray}
           onSave={(payload) => {
             const target = state.books.find((b) => b.id === payload.bookId);
             pinPage(payload);
+            setPinPresetPercent(undefined);
             if (target) {
               showToast(`Note saved · ${formatPosition(target, payload.page)}`);
             }
@@ -566,25 +660,64 @@ export default function App() {
           isOpen={activeTray === 'catalog-info'}
           catalogBook={previewCatalogBook}
           existingBook={previewExistingBook}
-          matchingStackCopy={previewMatchingCopy}
-          isStackCopyLoaned={
-            previewMatchingCopy
-              ? state.stackLoans.some((l) => l.copyId === previewMatchingCopy.id)
-              : false
-          }
+          matchingStackCopies={previewMatchingCopies}
+          loanedCopyIds={loanedCopyIds}
+          appreciatedReaders={appreciatedReaders}
           onClose={closeTray}
           onOpenExistingBook={(bookId) => {
             setTargetBookId(bookId);
             setActiveTray('folio');
           }}
-          onQuickAddToUpNext={handleQuickAddCatalogBook}
-          onCustomizeAdd={(enriched) => {
-            setAddBookInitialTitle(enriched.title);
-            setAddBookCatalog(enriched);
-            setAddBookSource('search');
-            setActiveTray('add-book');
+          onStartReadingNow={(enriched, editionVerified) => {
+            addCatalogBookDirect(enriched, 'reading', [], editionVerified);
+          }}
+          onOpenShelfPicker={(enriched, editionVerified) => {
+            setShelfPickerCtx({
+              kind: 'catalog',
+              catalogBook: enriched,
+              editionVerified,
+            });
+            setActiveTray('shelf-picker');
           }}
           onCheckoutStackCopy={handleCheckoutCopy}
+        />
+
+        <ShelfPickerTray
+          isOpen={activeTray === 'shelf-picker'}
+          bookTitle={
+            shelfPickerCtx?.kind === 'catalog'
+              ? shelfPickerCtx.catalogBook.title
+              : shelfPickerBook?.title ?? ''
+          }
+          initialStatus={
+            shelfPickerCtx?.kind === 'book' && shelfPickerBook
+              ? shelfPickerBook.status
+              : 'tbr'
+          }
+          initialShelfIds={
+            shelfPickerCtx?.kind === 'book' && shelfPickerBook
+              ? shelfPickerBook.shelfIds ?? []
+              : []
+          }
+          shelves={state.shelves}
+          submitLabel={
+            shelfPickerCtx?.kind === 'catalog' ? 'Add book' : 'Save shelves'
+          }
+          onClose={closeTray}
+          onCreateShelf={addShelf}
+          onConfirm={(status, shelfIds) => {
+            if (shelfPickerCtx?.kind === 'catalog') {
+              addCatalogBookDirect(
+                shelfPickerCtx.catalogBook,
+                status,
+                shelfIds,
+                shelfPickerCtx.editionVerified
+              );
+            } else if (shelfPickerCtx?.kind === 'book') {
+              updateBookShelves(shelfPickerCtx.bookId, status, shelfIds);
+              showToast('Shelves updated');
+            }
+          }}
         />
 
         <AddBookTray
@@ -608,7 +741,6 @@ export default function App() {
               return;
             }
 
-            // Stay in Search so users can keep adding books; offer 1-tap View jump
             showToast(`Added to ${destLabel}`, {
               label: 'View',
               onClick: () => {
@@ -630,6 +762,11 @@ export default function App() {
           onSave={(bookId, payload) => {
             editBook(bookId, payload);
             showToast('Changes saved');
+          }}
+          onMarkFinished={(bookId) => {
+            markBookFinished(bookId);
+            setFinishedBookId(bookId);
+            setActiveTray('finish-book');
           }}
           onPause={(bookId) => {
             const target = state.books.find((b) => b.id === bookId);
@@ -664,15 +801,22 @@ export default function App() {
           shelves={state.shelves}
           activeLoan={folioActiveLoan}
           loanedCopy={folioLoanedCopy}
-          availableCopy={folioAvailableCopy}
+          availableCopies={folioAvailableCopies}
+          stackNoteMarks={stackNoteMarks}
+          appreciatedReaders={appreciatedReaders}
           onClose={closeTray}
-          onPinNote={(bookId) => {
+          onPinNote={(bookId, presetPct) => {
             setTargetBookId(bookId);
+            setPinPresetPercent(presetPct);
             setActiveTray('pin');
           }}
           onEditBook={(bookId) => {
             setTargetBookId(bookId);
             setActiveTray('edit-book');
+          }}
+          onManageShelves={(bookId) => {
+            setShelfPickerCtx({ kind: 'book', bookId });
+            setActiveTray('shelf-picker');
           }}
           onStartOrResume={(bookId) => {
             startOrResumeBook(bookId);
@@ -696,11 +840,40 @@ export default function App() {
             updateFinalImpression(bookId, text);
             showToast('Closing thought saved');
           }}
-          onToggleShelf={toggleBookShelf}
           onCheckoutStackCopy={handleCheckoutCopy}
-          onReturnStackCopy={(copyId) => {
-            returnStackCopy(copyId);
-            showToast('Copy returned to The Stacks');
+          onRequestReturnStackCopy={handleRequestReturnCopy}
+          onToggleStackNoteMark={toggleStackNoteMark}
+        />
+
+        <VerifyLengthTray
+          isOpen={activeTray === 'verify-length'}
+          book={verifyLengthBook}
+          contextLabel={verifyLengthContext}
+          onClose={closeTray}
+          onConfirmLength={(bookId, fmt, total) => {
+            verifyBookLength(bookId, fmt, total);
+            showToast(
+              fmt === 'percent'
+                ? 'Tracking by % · Copy checked out'
+                : `Set to ${total} pages · Copy checked out`
+            );
+          }}
+        />
+
+        <ReturnStackCopyTray
+          isOpen={activeTray === 'return-copy'}
+          copy={returningCopy}
+          alreadyAppreciated={
+            returningCopy ? Boolean(appreciatedReaders[returningCopy.readerId]) : false
+          }
+          onClose={closeTray}
+          onConfirmReturn={(copy, moods, appreciate) => {
+            returnStackCopyWithFeedback(copy, moods, appreciate);
+            showToast(
+              appreciate
+                ? `Returned ${copy.readerLabel}’s copy · noted your appreciation`
+                : 'Copy returned to The Stacks'
+            );
           }}
         />
 

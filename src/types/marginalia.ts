@@ -17,6 +17,16 @@ export type CoverTone = 'terracotta' | 'slate' | 'olive' | 'plum' | 'ochre' | 'c
 
 export type CoverMode = 'cloth' | 'catalog' | 'upload';
 
+export type StackMoodTag =
+  | 'Analytical'
+  | 'Emotional'
+  | 'Quote-heavy'
+  | 'Dry humor'
+  | 'Reflective'
+  | 'Re-read';
+
+export type MarginMarkKind = 'felt' | 'thought' | 'different';
+
 export interface UserShelf {
   id: string;
   name: string;
@@ -32,7 +42,10 @@ export interface Book {
   totalPages: number;
   /** Current page ('pages'), current minutes ('audio'), or current % ('percent') */
   currentPage: number;
-  provenance: Provenance;
+  /** Optional copy type — only shown as a stamp when intentionally chosen */
+  provenance?: Provenance;
+  /** True once user confirmed or edited length, picked an edition, or uses % / audio */
+  lengthVerified?: boolean;
   status: BookStatus;
   /** Local calendar date YYYY-MM-DD for Library Loan due slips */
   dueDate?: string;
@@ -112,6 +125,8 @@ export interface StackNote {
 
 export interface StackCopy {
   id: string;
+  /** Stable anonymous reader token (never exposes real identity) for silent affinity */
+  readerId: string;
   /** Canonical catalog work key (optional) + title/author for matching */
   workKey?: string;
   bookTitle: string;
@@ -121,6 +136,8 @@ export interface StackCopy {
   readerInitials: string;
   /** Quiet 1-line note about the copy (zero ratings or scores) */
   copyNote: string;
+  /** Non-judgmental style tags contributed by borrowers */
+  moodTags: StackMoodTag[];
   coverTone: CoverTone;
   notes: StackNote[];
 }
@@ -145,4 +162,10 @@ export interface MarginaliaState {
   clubNotes: ClubNote[];
   shelves: UserShelf[];
   stackLoans: StackLoan[];
+  /** Quiet margin marks left by the user on borrowed Stack notes (keyed by StackNote.id) */
+  stackNoteMarks?: Record<string, MarginMarkKind>;
+  /** Anonymous readerIds the user privately marked "I'd read another copy by this reader" */
+  appreciatedReaders?: Record<string, { lastBookTitle: string; savedAt: string }>;
+  /** Optional mood tags the user contributed upon returning a copy (keyed by StackCopy.id) */
+  returnedCopyMoods?: Record<string, StackMoodTag[]>;
 }

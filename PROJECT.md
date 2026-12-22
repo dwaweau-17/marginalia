@@ -28,9 +28,9 @@
 
 ### 4-Tab Bottom Navigation (`Reading · Books · Clubs · Search`)
 1. **Reading** (`src/components/reading/` — default home tab, slot 1):
-   - Tactile hero book card supporting **3-way covers** (catalog edition cover art, private device-only compressed photo upload, or clothbound color), graceful offline fallback, horizontal cover swipe + directional slide animation, clean `‹ ••• ›` switcher (last logged book automatically floats to front), and properly height-anchored peeking stack edges.
+   - Tactile hero book card supporting **3-way covers** (catalog edition cover art, private device-only compressed photo upload, or clothbound color), optional provenance stamp (only rendered when set), graceful offline fallback, horizontal cover swipe + directional slide animation, static cover-stage height (switcher & buttons never jump between cloth and art covers), clean `‹ ••• ›` switcher (last logged book floats to front), and height-anchored peeking stack edges.
    - Bookmark ribbon hidden at `0%` and synced to `%` once started.
-   - Fixed-position **Log session** and **Pin note** buttons directly beneath the book hero.
+   - Fixed-position **Log session** (with inline `% -> Pages` switch and inline total-page expansion when typing past `totalPages`) and **Pin note** buttons directly beneath the book hero.
    - Debossed progress bar with clean `25% / 50% / 75%` marks supporting **pages**, **audiobook duration** (`4h 15m of 16h 10m`), and **percentage (`%`)** tracking.
    - 3-tier **Library Due Slip** (`Pause loan` keeps exact progress and moves book to `Books → Up Next`) + optional calm **Read by** personal target date for non-library books.
    - Tappable **Last note / Last quote** card (and tappable book hero) opening that book's **Book Folio** in 1 tap.
@@ -40,16 +40,17 @@
    - Editable `Caveat` signature summary (`Reading · Finished · Notes` counts).
    - Dedicated **`Notes & quotes`** entry card cleanly separated from book shelves, opening the full cross-book **All Notes** tray (search, `All / Notes / Quotes`, `Recent / By book`, book filter, author summary, and delete).
    - Scrollable **Shelf Strip** strictly for shelves: **`Up Next`** (paused loans + TBR), **`Finished`**, **`DNF`** (Did Not Finish), plus user-created **custom shelves (`+ Shelf`)**.
-   - Tapping any book opens its **Book Folio** (`BookFolioTray.tsx`): header pencil edit icon, spacious `44px` action buttons, all notes/quotes for that book with search, filter, inline edit/delete, custom shelf assignment, session log, editable closing thought, and linked borrowed Stack copy.
+   - Tapping any book opens its **Book Folio** (`BookFolioTray.tsx`): hero-row pencil edit icon (safely away from `×`), spacious `44px` action buttons, scrollable **Shelf Picker** (`ShelfPickerTray.tsx`, built for 20+ shelves with search & inline `+ Create a new shelf`), all notes/quotes for that book with search/filter/inline edit/delete, session log, editable closing thought, and linked borrowed Stack copy (with `↻` shuffle when multiple copies exist).
+   - `EditBookTray.tsx` includes a full-row clickable Cover disclosure (auto-loading Open Library editions), optional Copy type, dedicated **Mark finished**, **Pause**, **Did not finish**, and red destructive **Remove**.
    - Footer tools: **Export backup** / **Import backup** (v3/v4/v5 compatible JSON), **Load heavy sample** (26 books, 43 notes, audiobooks, `%` tracking, DNF, custom shelves), and **Reset sample data**.
 3. **Clubs & The Stacks** (`src/components/clubs/` — local Stage 1B prototype):
    - **`Clubs`**: Local reading circles with edition-safe **`% · Ch.`** anchors that blur notes past the reader's `%` progress and unlock automatically as sessions are logged, plus local `New` club tray.
-   - **`The Stacks`**: Local interactive prototype of unrated, lendable annotated copies (`src/data/stacksCatalog.ts`) with 14-day loan windows, `"Pick one for me"` random checkout, early return, and `%`-gated unlocking synced live to your `Reading` progress.
+   - **`The Stacks`**: Local interactive prototype of unrated, lendable annotated copies (`src/data/stacksCatalog.ts`) with 14-day loan windows, `↻` copy shuffle, last-numbered-page edition verification (`VerifyLengthTray.tsx`), quiet margin marks (`Felt this`, `Made me think`, `Saw it differently` + `Add my note`), 1-screen **Return copy** mood & anonymous reader-affinity card (`ReturnStackCopyTray.tsx`), and `%`-gated unlocking synced live to `Reading`.
 4. **Search** (`src/components/search/`):
    - Instant local search across your books, notes/quotes, and matching annotated copies in The Stacks (automatically clears when leaving the Search tab).
    - Live debounced **Open Library catalog search** (`src/utils/catalog.ts`) with **`All · Title · Author`** filter chips, **"Show more results"** pagination, cover thumbnails, median page counts, canonical `workKey`/`isbn`, and clean offline fallback.
-   - Split catalog row actions: tapping the row opens a **Catalog Book Info** sheet (`CatalogBookInfoTray.tsx`, with work description, edition cover + page count picker, and matching Stacks copy); tapping the circular `+` button quick-adds straight to `Up Next`.
-   - Pre-filled **Add a book** tray supporting `Reading · Up Next · Finished` + custom shelves, `Pages / Audiobook / Percent %`, 3-way covers with edition page-count auto-update & 1-tap page chips, and staying in Search with an actionable `View ›` toast so batch adding is effortless.
+   - Split catalog row actions: tapping the row opens a **Catalog Book Info** sheet (`CatalogBookInfoTray.tsx`, with work description, edition cover + page count picker, matching Stacks copy + shuffle, and consistent 1-tap **`Start reading`** + scrollable **`Add to shelf ▾`**); tapping the circular `+` button quick-adds straight to `Up Next` while staying in Search with a clickable `View ›` toast.
+   - Streamlined manual **Add a book** tray with optional page count (defaults smoothly to `%` if left blank), collapsible optional copy details (`Library Loan` / `Read by`), and full-row cover disclosure.
    - Tap-active-**Search**-tab-to-focus; re-tapping any active tab scrolls smoothly to the top.
 
 ### Core Ergonomics, Persistence & Testing

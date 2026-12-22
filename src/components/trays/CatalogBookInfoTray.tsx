@@ -14,12 +14,13 @@ interface CatalogBookInfoTrayProps {
   isOpen: boolean;
   catalogBook: CatalogBook | null;
   existingBook?: Book;
-  matchingStackCopy?: StackCopy;
-  isStackCopyLoaned: boolean;
+  matchingStackCopies: StackCopy[];
+  loanedCopyIds: Set<string>;
+  appreciatedReaders: Record<string, { lastBookTitle: string; savedAt: string }>;
   onClose: () => void;
   onOpenExistingBook: (bookId: string) => void;
-  onQuickAddToUpNext: (book: CatalogBook) => void;
-  onCustomizeAdd: (book: CatalogBook) => void;
+  onStartReadingNow: (book: CatalogBook, editionVerified: boolean) => void;
+  onOpenShelfPicker: (book: CatalogBook, editionVerified: boolean) => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
 }
 
@@ -27,27 +28,32 @@ export function CatalogBookInfoTray({
   isOpen,
   catalogBook,
   existingBook,
-  matchingStackCopy,
-  isStackCopyLoaned,
+  matchingStackCopies,
+  loanedCopyIds,
+  appreciatedReaders,
   onClose,
   onOpenExistingBook,
-  onQuickAddToUpNext,
-  onCustomizeAdd,
+  onStartReadingNow,
+  onOpenShelfPicker,
   onCheckoutStackCopy,
 }: CatalogBookInfoTrayProps) {
   const [selectedCoverUrl, setSelectedCoverUrl] = useState<string | undefined>(undefined);
   const [selectedPages, setSelectedPages] = useState<number | undefined>(undefined);
+  const [editionVerified, setEditionVerified] = useState(false);
   const [details, setDetails] = useState<WorkDetails | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [editions, setEditions] = useState<EditionCoverOption[]>([]);
   const [loadingEditions, setLoadingEditions] = useState(false);
+  const [copyIndex, setCopyIndex] = useState(0);
 
   useEffect(() => {
     if (!isOpen || !catalogBook) return;
     setSelectedCoverUrl(catalogBook.coverUrl);
     setSelectedPages(catalogBook.pageCount);
+    setEditionVerified(false);
     setDetails(null);
     setEditions([]);
+    setCopyIndex(0);
 
     const controller = new AbortController();
     setLoadingDetails(true);
@@ -82,6 +88,20 @@ export function CatalogBookInfoTray({
     pageCount: selectedPages ?? catalogBook.pageCount,
   };
 
+  // Surface preferred reader first if present, then allow cycling copies cleanly
+  const orderedCopies = [...matchingStackCopies].sort((a, b) => {
+    const aFav = appreciatedReaders[a.readerId] ? 1 : 0;
+    const bFav = appreciatedReaders[b.readerId] ? 1 : 0;
+    return bFav - aFav;
+  });
+  const surfacedCopy =
+    orderedCopies.length > 0
+      ? orderedCopies[copyIndex % orderedCopies.length]
+      : undefined;
+  const surfacedAffinity = surfacedCopy
+    ? appreciatedReaders[surfacedCopy.readerId]
+    : undefined;
+
   return (
     <BaseTray
       isOpen={isOpen}
@@ -101,7 +121,7 @@ export function CatalogBookInfoTray({
             <div className="tbr-item__badges">
               {catalogBook.firstPublishYear && (
                 <span className="copy-badge tabular-nums">
-                  First published {catalogBook.firstPublishYear}
+                  {catalogBook.firstPublishYear}
                 </span>
               )}
               {selectedPages && (
@@ -122,7 +142,7 @@ export function CatalogBookInfoTray({
           </div>
         </div>
 
-        {/* Actions */}
+        {/* Consistent zero-wizard actions */}
         {existingBook ? (
           <button
             type="button"
@@ -137,19 +157,22 @@ export function CatalogBookInfoTray({
             <button
               type="button"
               className="folio-action-btn folio-action-btn--primary"
-              onClick={() => onCustomizeAdd(enrichedBook)}
+              onClick={() => {
+                onStartReadingNow(enrichedBook, editionVerified);
+                onClose();
+              }}
             >
-              Add to library
+              Start reading
             </button>
             <button
               type="button"
               className="folio-action-btn"
-              onClick={() => {
-                onQuickAddToUpNext(enrichedBook);
-                onClose();
-              }}
+              onClick={() => onOpenShelfPicker(enrichedBook, editionVerified)}
             >
-              + Up Next
+              <span>Add to shelf</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
             </button>
           </div>
         )}
@@ -166,28 +189,63 @@ export function CatalogBookInfoTray({
           )
         )}
 
-        {/* Matching Annotated Copy in The Stacks */}
-        {matchingStackCopy && (
-          <div className="stack-offer-bar">
-            <div>
-              <span className="stack-offer-bar__title">
-                Annotated copy in The Stacks
-              </span>
-              <span className="stack-offer-bar__sub">
-                Marked by {matchingStackCopy.readerLabel} · {matchingStackCopy.notes.length} notes
-              </span>
+        {/* Surfaced Annotated Copy from The Stacks (1 at a time + shuffle when 2+) */}
+        {surfacedCopy && (
+          <div className="stack-offer-card">
+            <div className="stack-offer-card__top">
+              <div>
+                <span className="stack-offer-bar__title">
+                  {orderedCopies.length > 1
+                    ? `${orderedCopies.length} annotated copies in The Stacks`
+                    : 'Annotated copy in The Stacks'}
+                </span>
+                <span className="stack-offer-bar__sub">
+                  Marked by {surfacedCopy.readerLabel} · {surfacedCopy.notes.length} notes
+                </span>
+              </div>
+              <div className="stack-offer-card__controls">
+                {orderedCopies.length > 1 && (
+                  <button
+                    type="button"
+                    className="stack-shuffle-btn"
+                    onClick={() => setCopyIndex((i) => i + 1)}
+                    aria-label="Try another copy"
+                    title="Try another copy"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <path d="M21 3v6h-6" />
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="tbr-item__btn"
+                  disabled={loanedCopyIds.has(surfacedCopy.id)}
+                  onClick={() => {
+                    onCheckoutStackCopy(surfacedCopy);
+                    onClose();
+                  }}
+                >
+                  {loanedCopyIds.has(surfacedCopy.id) ? 'On loan' : 'Check out'}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              className="tbr-item__btn"
-              disabled={isStackCopyLoaned}
-              onClick={() => {
-                onCheckoutStackCopy(matchingStackCopy);
-                onClose();
-              }}
-            >
-              {isStackCopyLoaned ? 'On loan' : 'Check out'}
-            </button>
+            <p className="stack-copy__note" style={{ margin: 0 }}>
+              {surfacedCopy.copyNote}
+            </p>
+            <div className="tbr-item__badges">
+              {surfacedAffinity && (
+                <span className="copy-badge copy-badge--accent">
+                  Reader you enjoyed on {surfacedAffinity.lastBookTitle}
+                </span>
+              )}
+              {surfacedCopy.moodTags.map((tag) => (
+                <span key={tag} className="copy-badge">
+                  {tag}
+                </span>
+              ))}
+            </div>
           </div>
         )}
 
@@ -196,9 +254,9 @@ export function CatalogBookInfoTray({
           <div className="folio-shelves">
             <div className="field-label-row">
               <span className="field-label">Editions</span>
-              <span className="field-hint">
-                Tap a cover to match your copy & page count
-              </span>
+              {selectedPages && (
+                <span className="field-hint tabular-nums">{selectedPages} pp</span>
+              )}
             </div>
             {loadingEditions ? (
               <p className="field-hint">Loading editions…</p>
@@ -215,7 +273,10 @@ export function CatalogBookInfoTray({
                       className={`edition-option ${isSelected ? 'edition-option--active' : ''}`}
                       onClick={() => {
                         setSelectedCoverUrl(ed.coverUrl);
-                        if (ed.pages) setSelectedPages(ed.pages);
+                        if (ed.pages) {
+                          setSelectedPages(ed.pages);
+                          setEditionVerified(true);
+                        }
                       }}
                       title={
                         [ed.publisher, ed.year, ed.pages ? `${ed.pages} pp` : null]

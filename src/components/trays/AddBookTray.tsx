@@ -46,13 +46,12 @@ export function AddBookTray({
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
 
-  // Print / E-Book page inputs (intentionally blank when manual)
+  // Optional length inputs (if left blank in pages mode, defaults cleanly to % tracking!)
   const [totalPagesStr, setTotalPagesStr] = useState('');
   const [currentPageStr, setCurrentPageStr] = useState('');
   const [editionPageChips, setEditionPageChips] = useState<number[]>([]);
-  const [editionPageNote, setEditionPageNote] = useState<string | null>(null);
 
-  // Audiobook time inputs (hours + minutes)
+  // Audiobook time inputs
   const [totalHrsStr, setTotalHrsStr] = useState('');
   const [totalMinsStr, setTotalMinsStr] = useState('');
   const [curHrsStr, setCurHrsStr] = useState('');
@@ -61,7 +60,9 @@ export function AddBookTray({
   // Percentage input
   const [currentPctStr, setCurrentPctStr] = useState('');
 
-  const [provenance, setProvenance] = useState<Provenance>('Hardcover');
+  // Optional copy details (collapsed by default so adding stays effortless!)
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [provenance, setProvenance] = useState<Provenance | undefined>(undefined);
   const [dueDate, setDueDate] = useState(() => addDaysFromToday(14));
   const [targetDate, setTargetDate] = useState('');
 
@@ -86,13 +87,13 @@ export function AddBookTray({
       );
       setCurrentPageStr('');
       setEditionPageChips([]);
-      setEditionPageNote(null);
       setTotalHrsStr('');
       setTotalMinsStr('');
       setCurHrsStr('');
       setCurMinsStr('');
       setCurrentPctStr('');
-      setProvenance('Hardcover');
+      setShowMoreOptions(false);
+      setProvenance(undefined);
       setDueDate(addDaysFromToday(14));
       setTargetDate('');
       setWorkKey(initialCatalogBook?.key);
@@ -107,12 +108,10 @@ export function AddBookTray({
 
   const handleFormatChange = (nextFormat: BookFormat) => {
     setFormat(nextFormat);
-    if (nextFormat === 'audio') {
-      if (provenance !== 'Library Loan') setProvenance('Audiobook');
-    } else if (nextFormat === 'percent') {
-      if (provenance === 'Audiobook') setProvenance('E-Reader');
-    } else if (provenance === 'Audiobook') {
-      setProvenance('Hardcover');
+    if (nextFormat === 'audio' && provenance && provenance !== 'Library Loan') {
+      setProvenance('Audiobook');
+    } else if (nextFormat !== 'audio' && provenance === 'Audiobook') {
+      setProvenance(undefined);
     }
   };
 
@@ -122,26 +121,28 @@ export function AddBookTray({
     );
   };
 
+  const hasEnteredPages = totalPagesStr.trim() !== '';
+  const resolvedFormat: BookFormat =
+    format === 'pages' && !hasEnteredPages ? 'percent' : format;
+
   const totalUnits =
-    format === 'percent'
+    resolvedFormat === 'percent'
       ? 100
-      : format === 'audio'
+      : resolvedFormat === 'audio'
         ? (totalHrsStr === '' ? 0 : Number(totalHrsStr)) * 60 +
           (totalMinsStr === '' ? 0 : Number(totalMinsStr))
-        : totalPagesStr === ''
-          ? NaN
-          : Number(totalPagesStr);
+        : Number(totalPagesStr);
 
   const currentUnits =
     initialStatus === 'tbr'
       ? 0
       : initialStatus === 'finished'
         ? totalUnits
-        : format === 'percent'
+        : resolvedFormat === 'percent'
           ? currentPctStr === ''
             ? 0
             : Number(currentPctStr)
-          : format === 'audio'
+          : resolvedFormat === 'audio'
             ? (curHrsStr === '' ? 0 : Number(curHrsStr)) * 60 +
               (curMinsStr === '' ? 0 : Number(curMinsStr))
             : currentPageStr === ''
@@ -180,13 +181,20 @@ export function AddBookTray({
     onSave({
       title: title.trim(),
       author: author.trim(),
-      format,
+      format: resolvedFormat,
       totalPages: totalUnits,
       currentPage: currentUnits,
       provenance,
+      lengthVerified:
+        resolvedFormat === 'percent' ||
+        resolvedFormat === 'audio' ||
+        hasEnteredPages,
       initialStatus,
       shelfIds: selectedShelfIds,
-      dueDate: initialStatus === 'reading' && provenance === 'Library Loan' ? dueDate : undefined,
+      dueDate:
+        initialStatus === 'reading' && provenance === 'Library Loan'
+          ? dueDate
+          : undefined,
       targetDate:
         initialStatus === 'reading' && provenance !== 'Library Loan' && targetDate
           ? targetDate
@@ -241,95 +249,6 @@ export function AddBookTray({
             </button>
           </div>
         </div>
-
-        {shelves.length > 0 && (
-          <div className="field-group">
-            <span className="field-label">Also add to shelves (optional)</span>
-            <div className="tray-chips">
-              {shelves.map((shelf) => {
-                const active = selectedShelfIds.includes(shelf.id);
-                return (
-                  <button
-                    key={shelf.id}
-                    type="button"
-                    className={`tray-chip ${active ? 'tray-chip--active' : ''}`}
-                    onClick={() => toggleShelfSelection(shelf.id)}
-                  >
-                    {active ? `✓ ${shelf.name}` : shelf.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        <div className="cover-summary-row">
-          <BookCoverThumb
-            title={title || 'Book'}
-            coverTone={coverTone}
-            coverSrc={previewCoverSrc}
-            size="md"
-          />
-          <div className="cover-summary-row__text">
-            <span className="field-label">Cover</span>
-            <span className="field-hint">
-              {coverMode === 'upload' && customCoverDataUrl
-                ? 'Your photo (device only)'
-                : coverMode === 'catalog' && coverUrl
-                  ? 'Edition cover art'
-                  : 'Plain cloth color'}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="due-slip__edit-btn"
-            onClick={() => setShowCoverOptions((v) => !v)}
-          >
-            {showCoverOptions ? 'Done' : 'Change'}
-          </button>
-        </div>
-
-        {showCoverOptions && (
-          <CoverPicker
-            title={title}
-            author={author}
-            workKey={workKey}
-            coverMode={coverMode}
-            coverUrl={coverUrl}
-            customCoverDataUrl={customCoverDataUrl}
-            coverTone={coverTone}
-            onChangeMode={setCoverMode}
-            onSelectCoverUrl={(url, edPages) => {
-              setCoverUrl(url);
-              setCoverMode('catalog');
-              if (edPages && format === 'pages') {
-                setTotalPagesStr(String(edPages));
-                setEditionPageNote(`Page count updated to ${edPages} pp from edition`);
-              }
-            }}
-            onEditionsLoaded={(editions) => {
-              const uniquePages = Array.from(
-                new Set(
-                  editions
-                    .map((e) => e.pages)
-                    .filter((p): p is number => typeof p === 'number' && p >= 10)
-                )
-              )
-                .sort((a, b) => a - b)
-                .slice(0, 6);
-              setEditionPageChips(uniquePages);
-            }}
-            onUploadCover={(dataUrl) => setCustomCoverDataUrl(dataUrl)}
-            onClearUpload={() => {
-              setCustomCoverDataUrl(undefined);
-              setCoverMode(coverUrl ? 'catalog' : 'cloth');
-            }}
-            onSelectTone={(tone) => {
-              setCoverTone(tone);
-              setCoverMode('cloth');
-            }}
-          />
-        )}
 
         <ClearableInput
           id="add-book-title"
@@ -389,15 +308,12 @@ export function AddBookTray({
             <div className={initialStatus === 'reading' ? 'tray-grid-2' : 'field-group'}>
               <ClearableInput
                 id="add-book-total"
-                label="Total pages"
+                label="Total pages (optional)"
                 value={totalPagesStr}
-                onChange={(v) => {
-                  setTotalPagesStr(v);
-                  setEditionPageNote(null);
-                }}
+                onChange={setTotalPagesStr}
                 numeric
               />
-              {initialStatus === 'reading' && (
+              {initialStatus === 'reading' && hasEnteredPages && (
                 <ClearableInput
                   id="add-book-current"
                   label="Current page"
@@ -407,7 +323,11 @@ export function AddBookTray({
                 />
               )}
             </div>
-            {editionPageNote && <span className="field-hint">{editionPageNote}</span>}
+            {!hasEnteredPages && (
+              <span className="field-hint">
+                Leave blank to track by % until you add your copy’s pages.
+              </span>
+            )}
             {editionPageChips.length > 0 && (
               <div className="tray-chips" aria-label="Edition page counts">
                 {editionPageChips.map((pp) => (
@@ -417,10 +337,7 @@ export function AddBookTray({
                     className={`tray-chip tabular-nums ${
                       totalPagesStr === String(pp) ? 'tray-chip--active' : ''
                     }`}
-                    onClick={() => {
-                      setTotalPagesStr(String(pp));
-                      setEditionPageNote(null);
-                    }}
+                    onClick={() => setTotalPagesStr(String(pp))}
                   >
                     {pp} pp
                   </button>
@@ -484,76 +401,211 @@ export function AddBookTray({
           )
         )}
 
-        <div className="field-group">
-          <span className="field-label">Copy</span>
-          <div className="tray-chips">
-            {provenanceChoices.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`tray-chip ${provenance === item ? 'tray-chip--active' : ''}`}
-                onClick={() => setProvenance(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Full-row clickable cover disclosure (no standalone Change button) */}
+        <button
+          type="button"
+          className="cover-summary-row cover-summary-row--btn"
+          aria-expanded={showCoverOptions}
+          onClick={() => setShowCoverOptions((v) => !v)}
+        >
+          <BookCoverThumb
+            title={title || 'Book'}
+            coverTone={coverTone}
+            coverSrc={previewCoverSrc}
+            size="md"
+          />
+          <span className="cover-summary-row__text">
+            <span className="field-label">Cover</span>
+            <span className="field-hint">
+              {coverMode === 'upload' && customCoverDataUrl
+                ? 'Your photo (device only)'
+                : coverMode === 'catalog' && coverUrl
+                  ? 'Edition cover art'
+                  : 'Plain cloth color'}
+            </span>
+          </span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`disclosure-chevron ${showCoverOptions ? 'disclosure-chevron--open' : ''}`}
+            aria-hidden="true"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
 
-        {initialStatus === 'reading' &&
-          (provenance === 'Library Loan' ? (
+        {showCoverOptions && (
+          <CoverPicker
+            title={title}
+            author={author}
+            workKey={workKey}
+            coverMode={coverMode}
+            coverUrl={coverUrl}
+            customCoverDataUrl={customCoverDataUrl}
+            coverTone={coverTone}
+            onChangeMode={setCoverMode}
+            onSelectCoverUrl={(url, edPages) => {
+              setCoverUrl(url);
+              setCoverMode('catalog');
+              if (edPages && format === 'pages') {
+                setTotalPagesStr(String(edPages));
+              }
+            }}
+            onEditionsLoaded={(editions) => {
+              const uniquePages = Array.from(
+                new Set(
+                  editions
+                    .map((e) => e.pages)
+                    .filter((p): p is number => typeof p === 'number' && p >= 10)
+                )
+              )
+                .sort((a, b) => a - b)
+                .slice(0, 6);
+              setEditionPageChips(uniquePages);
+            }}
+            onUploadCover={(dataUrl) => setCustomCoverDataUrl(dataUrl)}
+            onClearUpload={() => {
+              setCustomCoverDataUrl(undefined);
+              setCoverMode(coverUrl ? 'catalog' : 'cloth');
+            }}
+            onSelectTone={(tone) => {
+              setCoverTone(tone);
+              setCoverMode('cloth');
+            }}
+          />
+        )}
+
+        {/* Optional copy type, due date & extra shelves tucked cleanly behind 1 tap */}
+        <button
+          type="button"
+          className="disclosure-bar"
+          aria-expanded={showMoreOptions}
+          onClick={() => setShowMoreOptions((v) => !v)}
+        >
+          <span>
+            {provenance
+              ? `Copy: ${provenance}`
+              : 'Library loan, copy type & extra shelves (optional)'}
+          </span>
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`disclosure-chevron ${showMoreOptions ? 'disclosure-chevron--open' : ''}`}
+            aria-hidden="true"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+
+        {showMoreOptions && (
+          <div className="cover-picker">
             <div className="field-group">
-              <label className="field-label" htmlFor="add-book-due">
-                Due date
-              </label>
-              <input
-                id="add-book-due"
-                type="date"
-                className="due-slip__date-input tabular-nums"
-                value={dueDate}
-                onClick={(e) => {
-                  try {
-                    e.currentTarget.showPicker?.();
-                  } catch {
-                    // Ignore if unsupported
-                  }
-                }}
-                onChange={(e) => setDueDate(e.target.value)}
-              />
-            </div>
-          ) : (
-            <div className="field-group">
-              <div className="field-label-row">
-                <label className="field-label" htmlFor="add-book-target">
-                  Read by (optional)
-                </label>
-                {targetDate && (
+              <span className="field-label">Copy type (optional)</span>
+              <div className="tray-chips">
+                {provenanceChoices.map((item) => (
                   <button
+                    key={item}
                     type="button"
-                    className="field-hint"
-                    style={{ textDecoration: 'underline' }}
-                    onClick={() => setTargetDate('')}
+                    className={`tray-chip ${provenance === item ? 'tray-chip--active' : ''}`}
+                    onClick={() =>
+                      setProvenance((cur) => (cur === item ? undefined : item))
+                    }
                   >
-                    Clear
+                    {item}
                   </button>
-                )}
+                ))}
               </div>
-              <input
-                id="add-book-target"
-                type="date"
-                className="due-slip__date-input tabular-nums"
-                value={targetDate}
-                onClick={(e) => {
-                  try {
-                    e.currentTarget.showPicker?.();
-                  } catch {
-                    // Ignore if unsupported
-                  }
-                }}
-                onChange={(e) => setTargetDate(e.target.value)}
-              />
             </div>
-          ))}
+
+            {initialStatus === 'reading' &&
+              (provenance === 'Library Loan' ? (
+                <div className="field-group">
+                  <label className="field-label" htmlFor="add-book-due">
+                    Due date
+                  </label>
+                  <input
+                    id="add-book-due"
+                    type="date"
+                    className="due-slip__date-input tabular-nums"
+                    value={dueDate}
+                    onClick={(e) => {
+                      try {
+                        e.currentTarget.showPicker?.();
+                      } catch {
+                        // Ignore
+                      }
+                    }}
+                    onChange={(e) => setDueDate(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="field-group">
+                  <div className="field-label-row">
+                    <label className="field-label" htmlFor="add-book-target">
+                      Read by (optional)
+                    </label>
+                    {targetDate && (
+                      <button
+                        type="button"
+                        className="field-hint"
+                        style={{ textDecoration: 'underline' }}
+                        onClick={() => setTargetDate('')}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="add-book-target"
+                    type="date"
+                    className="due-slip__date-input tabular-nums"
+                    value={targetDate}
+                    onClick={(e) => {
+                      try {
+                        e.currentTarget.showPicker?.();
+                      } catch {
+                        // Ignore
+                      }
+                    }}
+                    onChange={(e) => setTargetDate(e.target.value)}
+                  />
+                </div>
+              ))}
+
+            {shelves.length > 0 && (
+              <div className="field-group">
+                <span className="field-label">Extra shelves</span>
+                <div className="tray-chips">
+                  {shelves.map((shelf) => {
+                    const active = selectedShelfIds.includes(shelf.id);
+                    return (
+                      <button
+                        key={shelf.id}
+                        type="button"
+                        className={`tray-chip ${active ? 'tray-chip--active' : ''}`}
+                        onClick={() => toggleShelfSelection(shelf.id)}
+                      >
+                        {active ? `✓ ${shelf.name}` : shelf.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <button type="submit" className="tray-submit-btn" disabled={!isValid}>
           {submitLabel}

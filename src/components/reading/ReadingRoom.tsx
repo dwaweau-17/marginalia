@@ -125,13 +125,6 @@ export function ReadingRoom({
     <div className="reading-room">
       <div className="reading-stage">
         <div className="reading-carousel">
-          {readingBooks.length > 1 && (
-            <>
-              <span className="reading-carousel__peek reading-carousel__peek--left" aria-hidden="true" />
-              <span className="reading-carousel__peek reading-carousel__peek--right" aria-hidden="true" />
-            </>
-          )}
-
           <BookHeroCard
             key={activeBook.id}
             book={activeBook}

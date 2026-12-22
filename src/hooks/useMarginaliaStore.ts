@@ -7,9 +7,11 @@ import type {
   CoverMode,
   CoverTone,
   MarginaliaState,
+  MarginMarkKind,
   MarginPin,
   Provenance,
   StackCopy,
+  StackMoodTag,
   UserShelf,
 } from '../types/marginalia';
 import {
@@ -40,6 +42,9 @@ export interface LogSessionInput {
   toPage: number;
   noteText?: string;
   noteKind?: 'note' | 'quote';
+  /** Optional inline update when the user realizes their copy has a different length */
+  overrideFormat?: BookFormat;
+  overrideTotalPages?: number;
 }
 
 export interface PinPageInput {
@@ -62,8 +67,9 @@ export interface AddBookInput {
   format: BookFormat;
   totalPages: number;
   currentPage: number;
-  provenance: Provenance;
-  initialStatus?: 'reading' | 'tbr' | 'finished';
+  provenance?: Provenance;
+  lengthVerified?: boolean;
+  initialStatus?: 'reading' | 'tbr' | 'finished' | 'dnf';
   shelfIds?: string[];
   dueDate?: string;
   targetDate?: string;
@@ -81,7 +87,8 @@ export interface EditBookInput {
   format: BookFormat;
   totalPages: number;
   currentPage: number;
-  provenance: Provenance;
+  provenance?: Provenance;
+  lengthVerified?: boolean;
   dueDate?: string;
   targetDate?: string;
   coverMode?: CoverMode;
@@ -174,18 +181,29 @@ export function useMarginaliaStore() {
       const targetBook = prev.books.find((b) => b.id === input.bookId);
       if (!targetBook) return prev;
 
-      const format = getBookFormat(targetBook);
-      const total = format === 'percent' ? 100 : Math.max(1, targetBook.totalPages);
+      const prevFormat = getBookFormat(targetBook);
+      const nextFormat = input.overrideFormat ?? prevFormat;
+      const total =
+        nextFormat === 'percent'
+          ? 100
+          : Math.max(1, Math.round(input.overrideTotalPages ?? targetBook.totalPages));
       const clampedTo = Math.max(0, Math.min(total, Math.round(input.toPage)));
-      const fromPage = Math.min(targetBook.currentPage, clampedTo);
+      const fromPage =
+        prevFormat === nextFormat ? Math.min(targetBook.currentPage, clampedTo) : 0;
       const trimmedNote = input.noteText?.trim() || undefined;
       const reachedEnd = clampedTo >= total;
       didReachEnd = reachedEnd;
+
+      const lengthChanged =
+        input.overrideFormat !== undefined || input.overrideTotalPages !== undefined;
 
       let updatedBooks: Book[] = prev.books.map((b) => {
         if (b.id !== input.bookId) return b;
         return {
           ...b,
+          format: nextFormat,
+          totalPages: total,
+          lengthVerified: lengthChanged ? true : b.lengthVerified,
           currentPage: clampedTo,
           status: reachedEnd ? 'finished' : b.status,
           finishedAt: reachedEnd ? now : b.finishedAt,
@@ -205,12 +223,16 @@ export function useMarginaliaStore() {
         }
       }
 
+      const reconciledPins = lengthChanged
+        ? reconcilePinsForBookEdit(prev.pins, input.bookId, prevFormat, nextFormat, total)
+        : prev.pins;
+
       const nextReading = updatedBooks.filter((b) => b.status === 'reading');
       const nextActiveId = reachedEnd
         ? nextReading[0]?.id ?? prev.activeBookId
         : input.bookId;
 
-      const minPinPos = format === 'pages' ? 1 : 0;
+      const minPinPos = nextFormat === 'pages' ? 1 : 0;
       const nextPins: MarginPin[] = trimmedNote
         ? [
             {
@@ -222,9 +244,9 @@ export function useMarginaliaStore() {
               kind: input.noteKind ?? 'note',
               pinnedAt: now,
             },
-            ...prev.pins,
+            ...reconciledPins,
           ]
-        : prev.pins;
+        : reconciledPins;
 
       return {
         ...prev,
@@ -335,9 +357,11 @@ export function useMarginaliaStore() {
       const resolvedStatus: BookStatus =
         initialStatus === 'tbr'
           ? 'tbr'
-          : initialStatus === 'finished' || currentPage >= totalPages
-            ? 'finished'
-            : 'reading';
+          : initialStatus === 'dnf'
+            ? 'dnf'
+            : initialStatus === 'finished' || currentPage >= totalPages
+              ? 'finished'
+              : 'reading';
 
       const resolvedCoverMode: CoverMode =
         input.coverMode ??
@@ -355,8 +379,14 @@ export function useMarginaliaStore() {
         totalPages,
         currentPage,
         provenance: input.provenance,
+        lengthVerified:
+          input.lengthVerified ??
+          (input.format === 'percent' || input.format === 'audio'),
         status: resolvedStatus,
-        dueDate: resolvedStatus === 'reading' && isLibrary && input.dueDate ? input.dueDate : undefined,
+        dueDate:
+          resolvedStatus === 'reading' && isLibrary && input.dueDate
+            ? input.dueDate
+            : undefined,
         targetDate:
           resolvedStatus === 'reading' && !isLibrary && input.targetDate
             ? input.targetDate
@@ -370,6 +400,7 @@ export function useMarginaliaStore() {
         shelfIds: input.shelfIds && input.shelfIds.length > 0 ? input.shelfIds : undefined,
         startedAt: now,
         finishedAt: resolvedStatus === 'finished' ? now : undefined,
+        dnfAt: resolvedStatus === 'dnf' ? now : undefined,
       };
 
       return {
@@ -383,7 +414,6 @@ export function useMarginaliaStore() {
   }, []);
 
   const editBook = useCallback((bookId: string, updates: EditBookInput) => {
-    const now = new Date().toISOString();
     setState((prev) => {
       const existing = prev.books.find((b) => b.id === bookId);
       if (!existing) return prev;
@@ -393,8 +423,13 @@ export function useMarginaliaStore() {
       const totalPages =
         nextFormat === 'percent' ? 100 : Math.max(1, Math.round(updates.totalPages));
       const currentPage = Math.max(0, Math.min(totalPages, Math.round(updates.currentPage)));
-      const reachedEnd = currentPage >= totalPages;
       const isLibrary = updates.provenance === 'Library Loan';
+
+      // Guard: shortening totalPages in Edit book does not silently mark an active book finished
+      const nextStatus: BookStatus =
+        existing.status === 'finished' && currentPage < totalPages
+          ? 'reading'
+          : existing.status;
 
       const updatedBooks: Book[] = prev.books.map((b) => {
         if (b.id !== bookId) return b;
@@ -406,6 +441,7 @@ export function useMarginaliaStore() {
           totalPages,
           currentPage,
           provenance: updates.provenance,
+          lengthVerified: updates.lengthVerified ?? true,
           dueDate: isLibrary && updates.dueDate ? updates.dueDate : undefined,
           targetDate: !isLibrary && updates.targetDate ? updates.targetDate : undefined,
           coverMode: updates.coverMode ?? b.coverMode,
@@ -417,8 +453,8 @@ export function useMarginaliaStore() {
           coverTone: updates.coverTone ?? b.coverTone,
           workKey: updates.workKey !== undefined ? updates.workKey : b.workKey,
           isbn: updates.isbn !== undefined ? updates.isbn : b.isbn,
-          status: reachedEnd ? 'finished' : b.status === 'finished' ? 'reading' : b.status,
-          finishedAt: reachedEnd ? b.finishedAt ?? now : undefined,
+          status: nextStatus,
+          finishedAt: nextStatus === 'finished' ? b.finishedAt : undefined,
         };
       });
 
@@ -444,6 +480,116 @@ export function useMarginaliaStore() {
       };
     });
   }, []);
+
+  /** Quickly updates and verifies a book's length/format (e.g., on Stacks checkout) */
+  const verifyBookLength = useCallback(
+    (bookId: string, nextFormat: BookFormat, nextTotalPages: number) => {
+      setState((prev) => {
+        const existing = prev.books.find((b) => b.id === bookId);
+        if (!existing) return prev;
+        const prevFormat = getBookFormat(existing);
+        const safeTotal =
+          nextFormat === 'percent' ? 100 : Math.max(1, Math.round(nextTotalPages));
+
+        let nextCurrent = existing.currentPage;
+        if (prevFormat !== nextFormat) {
+          const prevPct = computePercent(
+            existing.currentPage,
+            prevFormat === 'percent' ? 100 : existing.totalPages
+          );
+          nextCurrent = Math.round((prevPct / 100) * safeTotal);
+        } else {
+          nextCurrent = Math.max(0, Math.min(safeTotal, existing.currentPage));
+        }
+
+        return {
+          ...prev,
+          books: prev.books.map((b) =>
+            b.id === bookId
+              ? {
+                  ...b,
+                  format: nextFormat,
+                  totalPages: safeTotal,
+                  currentPage: nextCurrent,
+                  lengthVerified: true,
+                }
+              : b
+          ),
+          pins: reconcilePinsForBookEdit(
+            prev.pins,
+            bookId,
+            prevFormat,
+            nextFormat,
+            safeTotal
+          ),
+        };
+      });
+    },
+    []
+  );
+
+  /** Dedicated explicit Finish action */
+  const markBookFinished = useCallback((bookId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const updatedBooks: Book[] = prev.books.map((b) => {
+        if (b.id !== bookId) return b;
+        const total = getBookFormat(b) === 'percent' ? 100 : b.totalPages;
+        return {
+          ...b,
+          status: 'finished',
+          currentPage: total,
+          dueDate: undefined,
+          finishedAt: b.finishedAt ?? now,
+        };
+      });
+      const nextReading = updatedBooks.filter((b) => b.status === 'reading');
+      const nextActiveId =
+        prev.activeBookId === bookId
+          ? nextReading[0]?.id ?? ''
+          : prev.activeBookId;
+      return {
+        ...prev,
+        activeBookId: nextActiveId,
+        books: updatedBooks,
+      };
+    });
+  }, []);
+
+  /** Updates primary shelf status + custom shelves in one call from ShelfPickerTray */
+  const updateBookShelves = useCallback(
+    (bookId: string, status: BookStatus, shelfIds: string[]) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const updatedBooks: Book[] = prev.books.map((b) => {
+          if (b.id !== bookId) return b;
+          const total = getBookFormat(b) === 'percent' ? 100 : b.totalPages;
+          return {
+            ...b,
+            status,
+            currentPage: status === 'finished' ? total : b.currentPage,
+            finishedAt: status === 'finished' ? b.finishedAt ?? now : undefined,
+            dnfAt: status === 'dnf' ? b.dnfAt ?? now : undefined,
+            pausedAt: status === 'paused' ? b.pausedAt ?? now : undefined,
+            shelfIds: shelfIds.length > 0 ? shelfIds : undefined,
+          };
+        });
+        const nextReading = updatedBooks.filter((b) => b.status === 'reading');
+        const activeStillReading = nextReading.some((b) => b.id === prev.activeBookId);
+        return {
+          ...prev,
+          activeBookId:
+            status === 'reading'
+              ? bookId
+              : activeStillReading
+                ? prev.activeBookId
+                : nextReading[0]?.id ?? '',
+          books: updatedBooks,
+        };
+      });
+    },
+    []
+  );
 
   const updateFinalImpression = useCallback((bookId: string, impression: string) => {
     const trimmed = impression.trim();
@@ -619,11 +765,11 @@ export function useMarginaliaStore() {
   }, []);
 
   const checkoutStackCopy = useCallback(
-    (copy: StackCopy, loanDays = 14): { bookId: string; alreadyHadBook: boolean } => {
+    (copy: StackCopy, loanDays = 14): { bookId: string; needsLengthCheck: boolean } => {
       const now = new Date().toISOString();
       const dueAt = addDaysFromToday(loanDays);
       let linkedBookId = '';
-      let hadBook = false;
+      let needsCheck = false;
 
       setState((prev) => {
         const copyNorm = normalizeBookKey(copy.bookTitle, copy.bookAuthor);
@@ -635,9 +781,14 @@ export function useMarginaliaStore() {
 
         let nextBooks = prev.books;
         if (existingBook) {
-          hadBook = true;
           linkedBookId = existingBook.id;
-          if (existingBook.status === 'tbr' || existingBook.status === 'paused' || existingBook.status === 'dnf') {
+          const fmt = getBookFormat(existingBook);
+          needsCheck = fmt === 'pages' && !existingBook.lengthVerified;
+          if (
+            existingBook.status === 'tbr' ||
+            existingBook.status === 'paused' ||
+            existingBook.status === 'dnf'
+          ) {
             nextBooks = prev.books.map((b) =>
               b.id === existingBook.id
                 ? {
@@ -652,6 +803,7 @@ export function useMarginaliaStore() {
           }
         } else {
           linkedBookId = makeId('book');
+          needsCheck = true;
           const created: Book = {
             id: linkedBookId,
             title: copy.bookTitle,
@@ -660,7 +812,7 @@ export function useMarginaliaStore() {
             format: 'pages',
             totalPages: copy.defaultPages,
             currentPage: 0,
-            provenance: 'Paperback',
+            lengthVerified: false,
             status: 'reading',
             coverTone: copy.coverTone,
             coverMode: 'cloth',
@@ -692,17 +844,53 @@ export function useMarginaliaStore() {
         };
       });
 
-      return { bookId: linkedBookId, alreadyHadBook: hadBook };
+      return { bookId: linkedBookId, needsLengthCheck: needsCheck };
     },
     []
   );
 
-  const returnStackCopy = useCallback((copyId: string) => {
-    setState((prev) => ({
-      ...prev,
-      stackLoans: prev.stackLoans.filter((l) => l.copyId !== copyId),
-    }));
+  const toggleStackNoteMark = useCallback((noteId: string, mark: MarginMarkKind) => {
+    setState((prev) => {
+      const current = prev.stackNoteMarks ?? {};
+      const next = { ...current };
+      if (next[noteId] === mark) {
+        delete next[noteId];
+      } else {
+        next[noteId] = mark;
+      }
+      return { ...prev, stackNoteMarks: next };
+    });
   }, []);
+
+  const returnStackCopyWithFeedback = useCallback(
+    (
+      copy: StackCopy,
+      selectedMoods: StackMoodTag[],
+      appreciateReader: boolean
+    ) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const nextMoods = { ...(prev.returnedCopyMoods ?? {}) };
+        if (selectedMoods.length > 0) {
+          nextMoods[copy.id] = selectedMoods;
+        }
+        const nextAppreciated = { ...(prev.appreciatedReaders ?? {}) };
+        if (appreciateReader) {
+          nextAppreciated[copy.readerId] = {
+            lastBookTitle: copy.bookTitle,
+            savedAt: now,
+          };
+        }
+        return {
+          ...prev,
+          stackLoans: prev.stackLoans.filter((l) => l.copyId !== copy.id),
+          returnedCopyMoods: nextMoods,
+          appreciatedReaders: nextAppreciated,
+        };
+      });
+    },
+    []
+  );
 
   const updateOwnerName = useCallback((ownerName: string) => {
     const cleaned = ownerName.trim();
@@ -734,6 +922,9 @@ export function useMarginaliaStore() {
     deletePin,
     addBook,
     editBook,
+    verifyBookLength,
+    markBookFinished,
+    updateBookShelves,
     updateFinalImpression,
     markBookDnf,
     deleteBook,
@@ -744,7 +935,8 @@ export function useMarginaliaStore() {
     toggleBookShelf,
     addClub,
     checkoutStackCopy,
-    returnStackCopy,
+    toggleStackNoteMark,
+    returnStackCopyWithFeedback,
     updateOwnerName,
     importState,
     resetDemoData,

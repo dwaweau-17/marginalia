@@ -344,11 +344,13 @@ export function BooksRoom({
                           Paused · {percent}%
                         </span>
                       )}
-                      <span className="copy-badge">
-                        {audio && book.provenance === 'Library Loan'
-                          ? 'Library · Audio'
-                          : book.provenance}
-                      </span>
+                      {book.provenance && (
+                        <span className="copy-badge">
+                          {audio && book.provenance === 'Library Loan'
+                            ? 'Library · Audio'
+                            : book.provenance}
+                        </span>
+                      )}
                       {noteCount > 0 && (
                         <span className="copy-badge tabular-nums">
                           {noteCount} {noteCount === 1 ? 'note' : 'notes'}
@@ -398,11 +400,15 @@ export function BooksRoom({
                     />
                     <div className="tbr-item__info">
                       <div className="ledger-entry__top">
-                        <span className="copy-badge">
-                          {audio && book.provenance === 'Library Loan'
-                            ? 'Library · Audio'
-                            : book.provenance}
-                        </span>
+                        {book.provenance ? (
+                          <span className="copy-badge">
+                            {audio && book.provenance === 'Library Loan'
+                              ? 'Library · Audio'
+                              : book.provenance}
+                          </span>
+                        ) : (
+                          <span />
+                        )}
                         <span className="ledger-entry__date tabular-nums">
                           {formatShortDate(book.finishedAt ?? book.startedAt)}
                         </span>

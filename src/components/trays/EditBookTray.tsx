@@ -12,6 +12,7 @@ interface EditBookTrayProps {
   book: Book | undefined;
   onClose: () => void;
   onSave: (bookId: string, payload: EditBookInput) => void;
+  onMarkFinished: (bookId: string) => void;
   onPause: (bookId: string) => void;
   onMarkDnf: (bookId: string) => void;
   onDelete: (bookId: string) => void;
@@ -31,6 +32,7 @@ export function EditBookTray({
   book,
   onClose,
   onSave,
+  onMarkFinished,
   onPause,
   onMarkDnf,
   onDelete,
@@ -45,7 +47,7 @@ export function EditBookTray({
   const [curHrsStr, setCurHrsStr] = useState('');
   const [curMinsStr, setCurMinsStr] = useState('');
   const [currentPctStr, setCurrentPctStr] = useState('');
-  const [provenance, setProvenance] = useState<Provenance>('Hardcover');
+  const [provenance, setProvenance] = useState<Provenance | undefined>(undefined);
   const [dueDate, setDueDate] = useState('');
   const [targetDate, setTargetDate] = useState('');
 
@@ -110,18 +112,17 @@ export function EditBookTray({
 
   const handleFormatChange = (nextFormat: BookFormat) => {
     if (nextFormat === format) return;
-    // Preserve approximate percentage position when switching formats
     const prevTotal = format === 'percent' ? 100 : Math.max(1, book.totalPages);
     const prevPct = Math.round((book.currentPage / prevTotal) * 100);
 
     setFormat(nextFormat);
     if (nextFormat === 'audio') {
-      if (provenance !== 'Library Loan') setProvenance('Audiobook');
+      if (provenance && provenance !== 'Library Loan') setProvenance('Audiobook');
     } else if (nextFormat === 'percent') {
       setCurrentPctStr(String(prevPct));
-      if (provenance === 'Audiobook') setProvenance('E-Reader');
+      if (provenance === 'Audiobook') setProvenance(undefined);
     } else {
-      if (provenance === 'Audiobook') setProvenance('Hardcover');
+      if (provenance === 'Audiobook') setProvenance(undefined);
       if (!totalPagesStr && book.format !== 'percent') {
         setTotalPagesStr(String(book.totalPages));
       }
@@ -179,6 +180,7 @@ export function EditBookTray({
       totalPages: totalUnits,
       currentPage: currentUnits,
       provenance,
+      lengthVerified: true,
       dueDate: provenance === 'Library Loan' ? dueDate : undefined,
       targetDate:
         provenance !== 'Library Loan' && targetDate ? targetDate : undefined,
@@ -193,14 +195,20 @@ export function EditBookTray({
   return (
     <BaseTray isOpen={isOpen} title="Edit book" onClose={onClose}>
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
-        <div className="cover-summary-row">
+        {/* Full-row clickable cover disclosure */}
+        <button
+          type="button"
+          className="cover-summary-row cover-summary-row--btn"
+          aria-expanded={showCoverOptions}
+          onClick={() => setShowCoverOptions((v) => !v)}
+        >
           <BookCoverThumb
             title={title || book.title}
             coverTone={coverTone}
             coverSrc={previewCoverSrc}
             size="md"
           />
-          <div className="cover-summary-row__text">
+          <span className="cover-summary-row__text">
             <span className="field-label">Cover</span>
             <span className="field-hint">
               {coverMode === 'upload' && customCoverDataUrl
@@ -209,15 +217,22 @@ export function EditBookTray({
                   ? 'Edition cover art'
                   : 'Plain cloth color'}
             </span>
-          </div>
-          <button
-            type="button"
-            className="due-slip__edit-btn"
-            onClick={() => setShowCoverOptions((v) => !v)}
+          </span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`disclosure-chevron ${showCoverOptions ? 'disclosure-chevron--open' : ''}`}
+            aria-hidden="true"
           >
-            {showCoverOptions ? 'Done' : 'Change'}
-          </button>
-        </div>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
 
         {showCoverOptions && (
           <CoverPicker
@@ -234,7 +249,7 @@ export function EditBookTray({
               setCoverMode('catalog');
               if (edPages && format === 'pages') {
                 setTotalPagesStr(String(edPages));
-                setEditionPageNote(`Page count updated to ${edPages} pp from edition`);
+                setEditionPageNote(`Updated to ${edPages} pp from edition`);
               }
             }}
             onEditionsLoaded={(editions) => {
@@ -408,14 +423,28 @@ export function EditBookTray({
         )}
 
         <div className="field-group">
-          <span className="field-label">Copy</span>
+          <div className="field-label-row">
+            <span className="field-label">Copy type (optional)</span>
+            {provenance && (
+              <button
+                type="button"
+                className="field-hint"
+                style={{ textDecoration: 'underline' }}
+                onClick={() => setProvenance(undefined)}
+              >
+                Clear
+              </button>
+            )}
+          </div>
           <div className="tray-chips">
             {provenanceChoices.map((item) => (
               <button
                 key={item}
                 type="button"
                 className={`tray-chip ${provenance === item ? 'tray-chip--active' : ''}`}
-                onClick={() => setProvenance(item)}
+                onClick={() =>
+                  setProvenance((cur) => (cur === item ? undefined : item))
+                }
               >
                 {item}
               </button>
@@ -482,6 +511,15 @@ export function EditBookTray({
         </button>
 
         <div className="tray-secondary-actions tray-secondary-actions--wrap">
+          {book.status !== 'finished' && (
+            <button
+              type="button"
+              className="tray-outline-btn"
+              onClick={() => onMarkFinished(book.id)}
+            >
+              Mark finished
+            </button>
+          )}
           {book.status === 'reading' && (
             <button
               type="button"

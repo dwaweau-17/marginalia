@@ -8,6 +8,7 @@ import { NoteComposer } from './NoteComposer';
 interface PinPageTrayProps {
   isOpen: boolean;
   book: Book | undefined;
+  presetPercent?: number;
   onClose: () => void;
   onSave: (payload: {
     bookId: string;
@@ -20,6 +21,7 @@ interface PinPageTrayProps {
 export function PinPageTray({
   isOpen,
   book,
+  presetPercent,
   onClose,
   onSave,
 }: PinPageTrayProps) {
@@ -32,24 +34,31 @@ export function PinPageTray({
   useEffect(() => {
     if (isOpen && book) {
       const fmt = getBookFormat(book);
+      const anchorPos =
+        presetPercent !== undefined
+          ? fmt === 'percent'
+            ? Math.max(0, Math.min(100, Math.round(presetPercent)))
+            : Math.round((Math.max(0, Math.min(100, presetPercent)) / 100) * book.totalPages)
+          : book.currentPage;
+
       if (fmt === 'audio') {
-        const { hours, minutes } = splitMinutes(book.currentPage);
+        const { hours, minutes } = splitMinutes(anchorPos);
         setHrsStr(String(hours));
         setMinsStr(String(minutes));
         setPageStr('');
       } else if (fmt === 'percent') {
-        setPageStr(String(Math.max(0, Math.min(100, book.currentPage))));
+        setPageStr(String(Math.max(0, Math.min(100, anchorPos))));
         setHrsStr('');
         setMinsStr('');
       } else {
-        setPageStr(String(Math.max(1, book.currentPage)));
+        setPageStr(String(Math.max(1, anchorPos)));
         setHrsStr('');
         setMinsStr('');
       }
       setKind('note');
       setText('');
     }
-  }, [isOpen, book]);
+  }, [isOpen, book, presetPercent]);
 
   if (!book) return null;
 
