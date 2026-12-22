@@ -43,4 +43,32 @@ describe('The Stacks local copy matching & spoiler unlocking', () => {
     const unlockedAt100 = piranesiCopy.notes.filter((n) => isNoteUnlocked(n.percent, 100));
     expect(unlockedAt100).toHaveLength(piranesiCopy.notes.length);
   });
+
+  it('matches Malice by John Gwynne across Open Library workKeys and subtitle variants', () => {
+    const byPrimaryKey = findMatchingStackCopies({
+      workKey: '/works/OL19347291W',
+      title: 'Malice',
+      author: 'John Gwynne',
+    });
+    expect(byPrimaryKey).toHaveLength(2);
+
+    const byAltKey = findMatchingStackCopies({
+      workKey: '/works/OL19708131W',
+      title: 'Malice',
+      author: 'John Gwynne',
+    });
+    expect(byAltKey).toHaveLength(2);
+
+    const bySubtitle = findMatchingStackCopies({
+      title: 'Malice: Book One of the Faithful and the Fallen',
+      author: 'John Gwynne',
+    });
+    expect(bySubtitle).toHaveLength(2);
+
+    for (const copy of byPrimaryKey) {
+      for (let i = 1; i < copy.notes.length; i += 1) {
+        expect(copy.notes[i].percent).toBeGreaterThan(copy.notes[i - 1].percent);
+      }
+    }
+  });
 });

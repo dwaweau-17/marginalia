@@ -21,7 +21,16 @@ interface CatalogBookInfoTrayProps {
   onOpenExistingBook: (bookId: string) => void;
   onStartReadingNow: (book: CatalogBook, editionVerified: boolean) => void;
   onOpenShelfPicker: (book: CatalogBook, editionVerified: boolean) => void;
-  onCheckoutStackCopy: (copy: StackCopy) => void;
+  onCheckoutStackCopy: (
+    copy: StackCopy,
+    catalogHint?: {
+      coverUrl?: string;
+      pageCount?: number;
+      workKey?: string;
+      isbn?: string;
+      editionVerified?: boolean;
+    }
+  ) => void;
 }
 
 export function CatalogBookInfoTray({
@@ -223,8 +232,13 @@ export function CatalogBookInfoTray({
                   className="tbr-item__btn"
                   disabled={loanedCopyIds.has(surfacedCopy.id)}
                   onClick={() => {
-                    onCheckoutStackCopy(surfacedCopy);
-                    onClose();
+                    onCheckoutStackCopy(surfacedCopy, {
+                      coverUrl: enrichedBook.coverUrl,
+                      pageCount: enrichedBook.pageCount,
+                      workKey: enrichedBook.key,
+                      isbn: enrichedBook.isbn,
+                      editionVerified,
+                    });
                   }}
                 >
                   {loanedCopyIds.has(surfacedCopy.id) ? 'On loan' : 'Check out'}

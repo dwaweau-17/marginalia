@@ -129,6 +129,8 @@ export interface StackCopy {
   readerId: string;
   /** Canonical catalog work key (optional) + title/author for matching */
   workKey?: string;
+  /** Additional known Open Library duplicate work keys for the same book */
+  altWorkKeys?: string[];
   bookTitle: string;
   bookAuthor: string;
   defaultPages: number;

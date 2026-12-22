@@ -20,6 +20,134 @@ export const STACK_MOOD_OPTIONS: StackMoodTag[] = [
  */
 export const LOCAL_STACK_COPIES: StackCopy[] = [
   {
+    id: 'stack-malice-rk',
+    readerId: 'reader-rk',
+    workKey: '/works/OL19347291W',
+    altWorkKeys: ['/works/OL19708131W'],
+    bookTitle: 'Malice',
+    bookAuthor: 'John Gwynne',
+    defaultPages: 644,
+    readerLabel: 'R. K.',
+    readerInitials: 'RK',
+    copyNote: 'Slow start, then I could not put the second half down.',
+    moodTags: ['Emotional', 'Reflective'],
+    coverTone: 'charcoal',
+    notes: [
+      {
+        id: 'sn-mal-1',
+        percent: 6,
+        kind: 'note',
+        text: 'Evnis already gives me a pit in my stomach. Opening with quiet scheming instead of a big battle sets such an uneasy tone for the rest of the Banished Lands.',
+      },
+      {
+        id: 'sn-mal-2',
+        percent: 15,
+        kind: 'note',
+        text: 'Maquin might already be my favorite character in this book. After that giant ambush, his blunt refusal to romanticize war feels completely earned.',
+      },
+      {
+        id: 'sn-mal-3',
+        percent: 24,
+        kind: 'note',
+        text: 'Cywen has twice the grit of half the warriors around Dun Carreg — every time she steps in for Corban I like her more.',
+      },
+      {
+        id: 'sn-mal-4',
+        percent: 39,
+        kind: 'note',
+        text: 'I would protect Storm with my life. That whole scene with Corban standing his ground over a wolven pup finally made him feel like he is growing into himself.',
+      },
+      {
+        id: 'sn-mal-5',
+        percent: 51,
+        kind: 'note',
+        text: 'Watching Kastell try to do the honorable thing while Jael poisons every room around him is genuinely infuriating. Thank goodness Maquin never stops telling him the truth.',
+      },
+      {
+        id: 'sn-mal-6',
+        percent: 63,
+        kind: 'note',
+        text: 'Veradis is breaking my heart a little. He is so earnest and loyal to Nathair that you can feel how badly that devotion is going to cost him.',
+      },
+      {
+        id: 'sn-mal-7',
+        percent: 74,
+        kind: 'note',
+        text: 'Gwynne does such a good job with Camlin — giving a ragged outlaw crew in the freezing Darkwood an actual conscience instead of making them cardboard villains.',
+      },
+      {
+        id: 'sn-mal-8',
+        percent: 85,
+        kind: 'note',
+        text: 'Everything that felt slow in the first hundred pages just snapped together at once. I stayed up way past midnight reading these chapters.',
+      },
+      {
+        id: 'sn-mal-9',
+        percent: 95,
+        kind: 'note',
+        text: 'That ending left me staring at the wall. Immediately reaching for Valour — I have never seen a first book leave every single board piece scattered like this.',
+      },
+    ],
+  },
+  {
+    id: 'stack-malice-tb',
+    readerId: 'reader-tb',
+    workKey: '/works/OL19347291W',
+    altWorkKeys: ['/works/OL19708131W'],
+    bookTitle: 'Malice',
+    bookAuthor: 'John Gwynne',
+    defaultPages: 644,
+    readerLabel: 'T. B.',
+    readerInitials: 'TB',
+    copyNote: 'Kept a running tally of who I actually trust in the Banished Lands (very short list).',
+    moodTags: ['Analytical', 'Dry humor'],
+    coverTone: 'terracotta',
+    notes: [
+      {
+        id: 'sn-mal2-1',
+        percent: 9,
+        kind: 'note',
+        text: 'Classic epic fantasy setup on the surface, except the world feels muddy, cold, and genuinely dangerous right out of the gate. Nobody here looks clean.',
+      },
+      {
+        id: 'sn-mal2-2',
+        percent: 21,
+        kind: 'note',
+        text: 'Gar in the stables is 100% hiding a past. Quiet older men who happen to notice every single detail in a fantasy novel are never just horse handlers.',
+      },
+      {
+        id: 'sn-mal2-3',
+        percent: 37,
+        kind: 'note',
+        text: 'The contrast between Corban’s ordinary smithy-yard problems and the political rot building in the courts is sneaky good — you don’t notice the walls closing in until they already have.',
+      },
+      {
+        id: 'sn-mal2-4',
+        percent: 48,
+        kind: 'note',
+        text: 'Every Veradis chapter feels like watching a very good man walk cheerfully into a very dark room while insisting the lamp is fine.',
+      },
+      {
+        id: 'sn-mal2-5',
+        percent: 66,
+        kind: 'note',
+        text: 'John Gwynne writes shield-wall and melee combat with an actual sense of weight and mud. You can tell when people are exhausted, not just trading choreographed swings.',
+      },
+      {
+        id: 'sn-mal2-6',
+        percent: 81,
+        kind: 'note',
+        text: 'I love that Cywen refuses to sit quietly on the sidelines while the men argue politics. Easily the sharpest instincts in Dun Carreg.',
+      },
+      {
+        id: 'sn-mal2-7',
+        percent: 93,
+        kind: 'note',
+        text: 'Well, my list of characters I trust just got cut in half. What a ruthless last hundred pages.',
+      },
+    ],
+  },
+  {
     id: 'stack-piranesi-mk',
     readerId: 'reader-mk',
     workKey: '/works/OL20881964W',
@@ -285,16 +413,35 @@ export const LOCAL_STACK_COPIES: StackCopy[] = [
   },
 ];
 
+function stripBookSubtitle(title: string): string {
+  return title.split(/[:(]/)[0].trim();
+}
+
 export function doesStackCopyMatchBook(
   copy: StackCopy,
   book: Pick<Book, 'workKey' | 'title' | 'author'>
 ): boolean {
-  if (copy.workKey && book.workKey && copy.workKey === book.workKey) {
-    return true;
+  if (book.workKey) {
+    if (copy.workKey && copy.workKey === book.workKey) {
+      return true;
+    }
+    if (copy.altWorkKeys?.includes(book.workKey)) {
+      return true;
+    }
   }
-  return (
+  if (
     normalizeBookKey(copy.bookTitle, copy.bookAuthor) ===
     normalizeBookKey(book.title, book.author)
+  ) {
+    return true;
+  }
+  // Fallback: match base title (before subtitle/series parenthetical) when author matches
+  const baseBookTitle = stripBookSubtitle(book.title);
+  const baseCopyTitle = stripBookSubtitle(copy.bookTitle);
+  return (
+    Boolean(book.author.trim()) &&
+    normalizeBookKey(baseCopyTitle, copy.bookAuthor) ===
+      normalizeBookKey(baseBookTitle, book.author)
   );
 }
 

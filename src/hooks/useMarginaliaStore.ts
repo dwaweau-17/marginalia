@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { doesStackCopyMatchBook } from '../data/stacksCatalog';
 import type {
   Book,
   BookFormat,
@@ -18,7 +19,6 @@ import {
   addDaysFromToday,
   computePercent,
   getBookFormat,
-  normalizeBookKey,
   reconcilePinsForBookEdit,
 } from '../utils/pacing';
 import {
@@ -117,6 +117,8 @@ function pickRandomCoverTone(avoidTone?: CoverTone): CoverTone {
 
 export function useMarginaliaStore() {
   const [state, setState] = useState<MarginaliaState>(() => loadMarginaliaState());
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     saveMarginaliaState(state);
@@ -765,25 +767,36 @@ export function useMarginaliaStore() {
   }, []);
 
   const checkoutStackCopy = useCallback(
-    (copy: StackCopy, loanDays = 14): { bookId: string; needsLengthCheck: boolean } => {
+    (
+      copy: StackCopy,
+      loanDays = 14,
+      catalogHint?: {
+        coverUrl?: string;
+        pageCount?: number;
+        workKey?: string;
+        isbn?: string;
+        editionVerified?: boolean;
+      }
+    ): { bookId: string; needsLengthCheck: boolean } => {
       const now = new Date().toISOString();
       const dueAt = addDaysFromToday(loanDays);
-      let linkedBookId = '';
-      let needsCheck = false;
+      const snapshot = stateRef.current;
+      const existingAtCall = snapshot.books.find((b) =>
+        doesStackCopyMatchBook(copy, b)
+      );
+      const linkedBookId = existingAtCall ? existingAtCall.id : makeId('book');
+      const needsCheck = existingAtCall
+        ? getBookFormat(existingAtCall) === 'pages' && !existingAtCall.lengthVerified
+        : !catalogHint?.editionVerified;
 
       setState((prev) => {
-        const copyNorm = normalizeBookKey(copy.bookTitle, copy.bookAuthor);
-        const existingBook = prev.books.find(
-          (b) =>
-            (copy.workKey && b.workKey && b.workKey === copy.workKey) ||
-            normalizeBookKey(b.title, b.author) === copyNorm
-        );
+        const existingBook =
+          prev.books.find((b) => b.id === linkedBookId) ??
+          prev.books.find((b) => doesStackCopyMatchBook(copy, b));
 
+        const targetBookId = existingBook ? existingBook.id : linkedBookId;
         let nextBooks = prev.books;
         if (existingBook) {
-          linkedBookId = existingBook.id;
-          const fmt = getBookFormat(existingBook);
-          needsCheck = fmt === 'pages' && !existingBook.lengthVerified;
           if (
             existingBook.status === 'tbr' ||
             existingBook.status === 'paused' ||
@@ -802,27 +815,28 @@ export function useMarginaliaStore() {
             );
           }
         } else {
-          linkedBookId = makeId('book');
-          needsCheck = true;
+          const initialPages = catalogHint?.pageCount ?? copy.defaultPages;
           const created: Book = {
-            id: linkedBookId,
+            id: targetBookId,
             title: copy.bookTitle,
             author: copy.bookAuthor,
-            workKey: copy.workKey,
+            workKey: catalogHint?.workKey ?? copy.workKey,
+            isbn: catalogHint?.isbn,
             format: 'pages',
-            totalPages: copy.defaultPages,
+            totalPages: initialPages,
             currentPage: 0,
-            lengthVerified: false,
+            lengthVerified: Boolean(catalogHint?.editionVerified),
             status: 'reading',
             coverTone: copy.coverTone,
-            coverMode: 'cloth',
+            coverMode: catalogHint?.coverUrl ? 'catalog' : 'cloth',
+            coverUrl: catalogHint?.coverUrl,
             startedAt: now,
           };
           nextBooks = [created, ...prev.books];
         }
 
         const filteredLoans = prev.stackLoans.filter(
-          (l) => l.copyId !== copy.id && l.bookId !== linkedBookId
+          (l) => l.copyId !== copy.id && l.bookId !== targetBookId
         );
 
         return {
@@ -830,12 +844,12 @@ export function useMarginaliaStore() {
           activeBookId:
             existingBook && existingBook.status === 'finished'
               ? prev.activeBookId
-              : linkedBookId,
+              : targetBookId,
           books: nextBooks,
           stackLoans: [
             {
               copyId: copy.id,
-              bookId: linkedBookId,
+              bookId: targetBookId,
               checkedOutAt: now,
               dueAt,
             },

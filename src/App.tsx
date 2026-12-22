@@ -358,8 +358,17 @@ export default function App() {
   );
 
   const handleCheckoutCopy = useCallback(
-    (copy: StackCopy) => {
-      const { bookId, needsLengthCheck } = checkoutStackCopy(copy, 14);
+    (
+      copy: StackCopy,
+      catalogHint?: {
+        coverUrl?: string;
+        pageCount?: number;
+        workKey?: string;
+        isbn?: string;
+        editionVerified?: boolean;
+      }
+    ) => {
+      const { bookId, needsLengthCheck } = checkoutStackCopy(copy, 14, catalogHint);
       if (needsLengthCheck && bookId) {
         setVerifyLengthBookId(bookId);
         setVerifyLengthContext(
@@ -367,6 +376,9 @@ export default function App() {
         );
         openTray('verify-length');
       } else {
+        if (activeTrayRef.current === 'catalog-info') {
+          closeTray();
+        }
         showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`, {
           label: 'Read',
           onClick: () => {
@@ -376,7 +388,7 @@ export default function App() {
         });
       }
     },
-    [checkoutStackCopy, openTray, showToast, selectBook, navigateRoom]
+    [checkoutStackCopy, openTray, closeTray, showToast, selectBook, navigateRoom]
   );
 
   const handleRequestReturnCopy = useCallback(
