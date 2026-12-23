@@ -25,3 +25,24 @@ the previous search isn't cleared on returning to the tab
 does the current search allow for author search or keyword search? some authors catalogs are huge and our results page seems like it could be limited. does the AI integration solve this eventually?
 the +add button first off is "plus add". is that typical for those types of buttons? it also is misleading because tapping it or the search result in general results in the same page opening. I don't think it's useless but the button could actually be used for something. quick add? regular add and tapping else where shows an info page of the book instead of just the add wizard but still allows adding from that page
 how does the page number get auto filled? is the cover selection used? does it just depend on the surface result even if there's multiple versions? is there a way to quickly change the page number instead of being stuck then having to change the number manually?
+
+12/22/2026
+a paused book's folio says it's on a shelf called paused but it's really still on the up next shelf. what should it say here? I do like the little paused pull outside of the folio, it's nice.
+loan period for borrowed books should be at least 21 days. final number TBD.
+check out vs. borrowed?
+borrow limit? borrow per title limit? returning has a waiting period or something similar to prevent frequent swapping back and forth
+what's to prevent someone from borrowing then setting the page number to finished? any harm or incentive to do so? I don't think so since everything is contained to their own accounts.
+add to shelf full closes the book info pop-up so going back once means you have to reopen the book info.
+adding a book from the add shelf popup adds the book to two shelves which I understand but it's a bit odd in my opinion. I think this exact reason is why the original docs mention provenance but I don't know how to fix this. maybe shelf is wrong and status is right...? idk, imo a book can only exist on one shelf but it can be categorized multiple ways. assassin's Apprentice for example is on my tbr list, it's genre is fantasy and whatever else. once I start it then it'll move to my bedside but it's genre and the series it came from never change. just trying to think of a better way to group books but also in an useable way for an app.
+after adding a book from search, tapping search bar or the search icon should highlight the text already there
+mark finished, pause, did not finish, remove. very crowded down there. 
+remove could maybe just be a trash can, also there's should be a confirmation when tapping it.
+what is the text snippet we can see on the stacks copy from the lender? is that a note or a summary? no spoilers there I hope.
+it would be nice to see a visual representation of where each note appears along a progress bar
+since the clubs tab is theoretically I won't nit pick now but it definitely needs work. unless you think the review for it fits with this pass.
+some odd empty space in the book folio between the shelf pill and the page count
+the search is the only place to see book info, let's change that. tapping the cover inside the book folio should open book the books metadata
+should we add a show more button to the in your library section of the search or would that be reconstructing the books tab?
+date tracking - date started, date finished, history if read multiple times. there is a date on the finished box for books but that looks like the only place it's visible.
+the book cover on the reading tab can get slightly cut off depending on the dimensions, any way to guarantee we get the whole cover everytime?
+on the right side of the book cover on the reading tab is a sliver of white sticking out, what's it's deal?
