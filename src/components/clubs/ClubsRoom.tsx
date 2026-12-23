@@ -9,6 +9,7 @@ import type {
 } from '../../types/marginalia';
 import { computePacing, getRemainingDays, isNoteUnlocked } from '../../utils/pacing';
 import { BookCoverThumb } from '../common/BookCoverThumb';
+import { NoteProgressTrack } from '../common/NoteProgressTrack';
 
 const MARK_LABELS: { kind: MarginMarkKind; label: string }[] = [
   { kind: 'felt', label: 'Felt this' },
@@ -28,6 +29,7 @@ interface ClubsRoomProps {
   onOpenBookFolio: (bookId: string) => void;
   onOpenCreateClub: () => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
+  onRenewStackLoan: (copyId: string) => void;
   onRequestReturnStackCopy: (copy: StackCopy) => void;
   onToggleStackNoteMark: (noteId: string, mark: MarginMarkKind) => void;
 }
@@ -44,6 +46,7 @@ export function ClubsRoom({
   onOpenBookFolio,
   onOpenCreateClub,
   onCheckoutStackCopy,
+  onRenewStackLoan,
   onRequestReturnStackCopy,
   onToggleStackNoteMark,
 }: ClubsRoomProps) {
@@ -230,11 +233,11 @@ export function ClubsRoom({
       {view === 'stacks' && (
         <>
           {stackLoans.length > 0 && (
-            <section className="room-stack" style={{ gap: '12px' }} aria-label="Checked out annotated copies">
+            <section className="room-stack" style={{ gap: '12px' }} aria-label="Borrowed annotated copies">
               <div className="section-heading" style={{ marginBottom: 0 }}>
-                <h2 className="section-heading__title">Checked out</h2>
+                <h2 className="section-heading__title">Borrowed</h2>
                 <span className="section-heading__meta tabular-nums">
-                  {stackLoans.length} on loan
+                  {stackLoans.length} active
                 </span>
               </div>
 
@@ -268,13 +271,22 @@ export function ClubsRoom({
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="pin-card-action"
-                        onClick={() => onRequestReturnStackCopy(copy)}
-                      >
-                        Return
-                      </button>
+                      <div className="loan-header-actions">
+                        <button
+                          type="button"
+                          className="pin-card-action"
+                          onClick={() => onRenewStackLoan(copy.id)}
+                        >
+                          Renew +14d
+                        </button>
+                        <button
+                          type="button"
+                          className="pin-card-action"
+                          onClick={() => onRequestReturnStackCopy(copy)}
+                        >
+                          Return
+                        </button>
+                      </div>
                     </div>
 
                     <div className="club-status-bar tabular-nums">
@@ -291,6 +303,15 @@ export function ClubsRoom({
                         </button>
                       )}
                     </div>
+
+                    <NoteProgressTrack
+                      percent={userPercent}
+                      markers={sortedNotes.map((n) => ({
+                        id: n.id,
+                        percent: n.percent,
+                        kind: n.kind,
+                      }))}
+                    />
 
                     <div className="club-notes-list">
                       {sortedNotes.map((note) => {
@@ -389,7 +410,7 @@ export function ClubsRoom({
             {availableCopies.length === 0 ? (
               <div className="club-card">
                 <p className="club-card__book">
-                  You’ve checked out every sample copy on the shelf right now. Return one anytime to put it back.
+                  You’ve borrowed every sample copy on the shelf right now. Return one anytime to put it back.
                 </p>
               </div>
             ) : (
@@ -409,6 +430,17 @@ export function ClubsRoom({
                           {copy.bookAuthor} · {copy.notes.length} notes by {copy.readerLabel}
                         </p>
                         <p className="stack-copy__note">{copy.copyNote}</p>
+                        <div style={{ marginTop: '6px' }}>
+                          <NoteProgressTrack
+                            compact
+                            percent={null}
+                            markers={copy.notes.map((n) => ({
+                              id: n.id,
+                              percent: n.percent,
+                              kind: n.kind,
+                            }))}
+                          />
+                        </div>
                         <div className="tbr-item__badges" style={{ marginTop: '5px' }}>
                           {affinity && (
                             <span className="copy-badge copy-badge--accent">
@@ -427,7 +459,7 @@ export function ClubsRoom({
                         className="tbr-item__btn"
                         onClick={() => onCheckoutStackCopy(copy)}
                       >
-                        Check out
+                        Borrow
                       </button>
                     </article>
                   );

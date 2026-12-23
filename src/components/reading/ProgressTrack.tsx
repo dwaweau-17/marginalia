@@ -1,14 +1,22 @@
 import type { Book } from '../../types/marginalia';
 import { formatDuration, getBookFormat } from '../../utils/pacing';
 
+export interface ProgressTrackMarker {
+  id: string;
+  percent: number;
+  locked?: boolean;
+  source?: 'own' | 'borrowed';
+}
+
 interface ProgressTrackProps {
   book: Book;
   percent: number;
+  markers?: ProgressTrackMarker[];
 }
 
 const QUARTILES = [25, 50, 75];
 
-export function ProgressTrack({ book, percent }: ProgressTrackProps) {
+export function ProgressTrack({ book, percent, markers = [] }: ProgressTrackProps) {
   const format = getBookFormat(book);
   const clampedPercent = Math.max(0, Math.min(100, percent));
   const total = format === 'percent' ? 100 : Math.max(1, book.totalPages);
@@ -84,6 +92,26 @@ export function ProgressTrack({ book, percent }: ProgressTrackProps) {
             );
           })}
         </div>
+        {markers.length > 0 && (
+          <div className="progress-track__markers" aria-hidden="true">
+            {markers.map((m) => {
+              const left = Math.max(2, Math.min(98, m.percent));
+              return (
+                <span
+                  key={m.id}
+                  className={`progress-track__marker ${
+                    m.locked
+                      ? 'progress-track__marker--locked'
+                      : m.source === 'borrowed'
+                        ? 'progress-track__marker--borrowed'
+                        : 'progress-track__marker--own'
+                  }`}
+                  style={{ left: `${left}%` }}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="progress-block__caption tabular-nums">

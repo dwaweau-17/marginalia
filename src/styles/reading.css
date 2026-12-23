@@ -26,11 +26,11 @@
   padding: 6px 0 2px;
 }
 
-/* Subtle stacked book edge peeks behind active book (anchored to 290px cover stage) */
+/* Subtle stacked book edge peeks behind active book (adapts smoothly to cover width & height) */
 .reading-carousel__peek {
   position: absolute;
-  top: 16px;
-  height: 256px;
+  top: 50%;
+  height: calc(var(--hero-h, 290px) - 34px);
   width: 24px;
   border-radius: 6px;
   background-color: var(--surface-recessed);
@@ -41,13 +41,13 @@
 }
 
 .reading-carousel__peek--left {
-  left: calc(50% - 124px);
-  transform: rotate(-2.4deg);
+  left: calc(50% - var(--hero-w, 218px) / 2 - 15px);
+  transform: translateY(-50%) rotate(-2.4deg);
 }
 
 .reading-carousel__peek--right {
-  right: calc(50% - 124px);
-  transform: rotate(2.4deg);
+  right: calc(50% - var(--hero-w, 218px) / 2 - 15px);
+  transform: translateY(-50%) rotate(2.4deg);
 }
 
 .reading-switcher-bar {
@@ -169,19 +169,7 @@
   }
 }
 
-.book-hero::after {
-  content: '';
-  position: absolute;
-  top: 7px;
-  bottom: 7px;
-  right: -4px;
-  width: 4px;
-  border-radius: 0 3px 3px 0;
-  background-color: var(--card-elevate);
-  border: 1px solid var(--border-hairline);
-  border-left: none;
-  pointer-events: none;
-}
+/* Clean book cover edge (removed stray right-side white sliver) */
 
 .book-hero__cover {
   position: relative;
@@ -385,7 +373,7 @@
   border-radius: 999px;
   background-color: var(--surface-recessed);
   box-shadow: var(--shadow-deboss);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .progress-track__fill {
@@ -402,6 +390,38 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.progress-track__markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.progress-track__marker {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--card-elevate);
+}
+
+.progress-track__marker--own {
+  background-color: var(--ink-primary);
+}
+
+.progress-track__marker--borrowed {
+  background-color: var(--accent-primary);
+}
+
+.progress-track__marker--locked {
+  background-color: var(--card-elevate);
+  border: 1.5px solid var(--accent-primary);
+  opacity: 0.78;
 }
 
 .progress-track__notch {
@@ -857,7 +877,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   z-index: 0;
   pointer-events: none;
 }

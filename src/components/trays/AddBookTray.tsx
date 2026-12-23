@@ -213,7 +213,7 @@ export function AddBookTray({
     <BaseTray isOpen={isOpen} title="Add a book" onClose={onClose}>
       <form className="field-group" style={{ gap: '14px' }} onSubmit={handleSubmit}>
         <div className="field-group">
-          <span className="field-label">Shelf</span>
+          <span className="field-label">Status</span>
           <div
             className="books-segmented"
             role="tablist"
@@ -491,7 +491,7 @@ export function AddBookTray({
           <span>
             {provenance
               ? `Copy: ${provenance}`
-              : 'Library loan, copy type & extra shelves (optional)'}
+              : 'Copy type, dates & tags (optional)'}
           </span>
           <svg
             width="15"
@@ -586,7 +586,7 @@ export function AddBookTray({
 
             {shelves.length > 0 && (
               <div className="field-group">
-                <span className="field-label">Extra shelves</span>
+                <span className="field-label">Tags</span>
                 <div className="tray-chips">
                   {shelves.map((shelf) => {
                     const active = selectedShelfIds.includes(shelf.id);

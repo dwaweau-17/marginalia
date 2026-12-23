@@ -313,6 +313,34 @@ export function formatShortDate(isoTimestamp: string): string {
   });
 }
 
+/** Formats an ISO timestamp cleanly including year when different from current year */
+export function formatReadingDate(isoTimestamp: string): string {
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+/** Converts an ISO timestamp to local YYYY-MM-DD for <input type="date"> */
+export function isoToDateInput(isoTimestamp?: string): string {
+  if (!isoTimestamp) return '';
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return '';
+  return toLocalDateISO(d);
+}
+
+/** Converts a local YYYY-MM-DD date input to a noon local ISO string so TZ never shifts days */
+export function dateInputToIso(dateStr: string): string | undefined {
+  const parsed = parseLocalDate(dateStr);
+  if (!parsed) return undefined;
+  parsed.setHours(12, 0, 0, 0);
+  return parsed.toISOString();
+}
+
 /** Normalizes a title/author string for cross-edition local matching */
 export function normalizeBookKey(title: string, author?: string): string {
   const cleanTitle = title

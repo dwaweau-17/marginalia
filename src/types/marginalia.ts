@@ -32,6 +32,12 @@ export interface UserShelf {
   name: string;
 }
 
+export interface ReadRecord {
+  startedAt: string;
+  finishedAt?: string;
+  finalImpression?: string;
+}
+
 export interface Book {
   id: string;
   title: string;
@@ -69,6 +75,8 @@ export interface Book {
   finishedAt?: string;
   dnfAt?: string;
   finalImpression?: string;
+  /** Archived past read-throughs preserved when starting a re-read */
+  readHistory?: ReadRecord[];
 }
 
 export interface ReadingSession {

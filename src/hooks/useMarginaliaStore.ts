@@ -19,7 +19,9 @@ import {
   addDaysFromToday,
   computePercent,
   getBookFormat,
+  parseLocalDate,
   reconcilePinsForBookEdit,
+  toLocalDateISO,
 } from '../utils/pacing';
 import {
   clearMarginaliaState,
@@ -79,6 +81,8 @@ export interface AddBookInput {
   coverTone?: CoverTone;
   workKey?: string;
   isbn?: string;
+  startedAt?: string;
+  finishedAt?: string;
 }
 
 export interface EditBookInput {
@@ -97,6 +101,8 @@ export interface EditBookInput {
   coverTone?: CoverTone;
   workKey?: string;
   isbn?: string;
+  startedAt?: string;
+  finishedAt?: string;
 }
 
 export interface AddClubInput {
@@ -456,7 +462,11 @@ export function useMarginaliaStore() {
           workKey: updates.workKey !== undefined ? updates.workKey : b.workKey,
           isbn: updates.isbn !== undefined ? updates.isbn : b.isbn,
           status: nextStatus,
-          finishedAt: nextStatus === 'finished' ? b.finishedAt : undefined,
+          startedAt: updates.startedAt ?? b.startedAt,
+          finishedAt:
+            nextStatus === 'finished'
+              ? updates.finishedAt ?? b.finishedAt
+              : undefined,
         };
       });
 
@@ -554,6 +564,39 @@ export function useMarginaliaStore() {
         ...prev,
         activeBookId: nextActiveId,
         books: updatedBooks,
+      };
+    });
+  }, []);
+
+  /** Archives a finished read into readHistory and starts a fresh re-read at 0 while keeping all notes */
+  const startRereadBook = useCallback((bookId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const target = prev.books.find((b) => b.id === bookId);
+      if (!target) return prev;
+
+      const priorRecord = {
+        startedAt: target.startedAt,
+        finishedAt: target.finishedAt ?? now,
+        finalImpression: target.finalImpression,
+      };
+      const nextBook: Book = {
+        ...target,
+        status: 'reading',
+        currentPage: 0,
+        startedAt: now,
+        pausedAt: undefined,
+        finishedAt: undefined,
+        dnfAt: undefined,
+        finalImpression: undefined,
+        readHistory: [...(target.readHistory ?? []), priorRecord],
+      };
+
+      const others = prev.books.filter((b) => b.id !== bookId);
+      return {
+        ...prev,
+        activeBookId: bookId,
+        books: [nextBook, ...others],
       };
     });
   }, []);
@@ -769,7 +812,7 @@ export function useMarginaliaStore() {
   const checkoutStackCopy = useCallback(
     (
       copy: StackCopy,
-      loanDays = 14,
+      loanDays = 21,
       catalogHint?: {
         coverUrl?: string;
         pageCount?: number;
@@ -863,6 +906,25 @@ export function useMarginaliaStore() {
     []
   );
 
+  const renewStackLoan = useCallback((copyId: string, extraDays = 14) => {
+    setState((prev) => ({
+      ...prev,
+      stackLoans: prev.stackLoans.map((loan) => {
+        if (loan.copyId !== copyId) return loan;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const existingDue = parseLocalDate(loan.dueAt);
+        const base = existingDue && existingDue > today ? existingDue : today;
+        const extended = new Date(base);
+        extended.setDate(extended.getDate() + extraDays);
+        return {
+          ...loan,
+          dueAt: toLocalDateISO(extended),
+        };
+      }),
+    }));
+  }, []);
+
   const toggleStackNoteMark = useCallback((noteId: string, mark: MarginMarkKind) => {
     setState((prev) => {
       const current = prev.stackNoteMarks ?? {};
@@ -938,6 +1000,7 @@ export function useMarginaliaStore() {
     editBook,
     verifyBookLength,
     markBookFinished,
+    startRereadBook,
     updateBookShelves,
     updateFinalImpression,
     markBookDnf,
@@ -949,6 +1012,7 @@ export function useMarginaliaStore() {
     toggleBookShelf,
     addClub,
     checkoutStackCopy,
+    renewStackLoan,
     toggleStackNoteMark,
     returnStackCopyWithFeedback,
     updateOwnerName,

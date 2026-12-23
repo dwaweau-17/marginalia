@@ -1,7 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Book, BookFormat, CoverMode, CoverTone, Provenance } from '../../types/marginalia';
 import type { EditBookInput } from '../../hooks/useMarginaliaStore';
-import { addDaysFromToday, getBookFormat, splitMinutes } from '../../utils/pacing';
+import {
+  addDaysFromToday,
+  dateInputToIso,
+  getBookFormat,
+  isoToDateInput,
+  splitMinutes,
+} from '../../utils/pacing';
 import { BookCoverThumb } from '../common/BookCoverThumb';
 import { CoverPicker } from '../common/CoverPicker';
 import { BaseTray } from './BaseTray';
@@ -10,6 +16,7 @@ import { ClearableInput } from './ClearableField';
 interface EditBookTrayProps {
   isOpen: boolean;
   book: Book | undefined;
+  noteCount?: number;
   onClose: () => void;
   onSave: (bookId: string, payload: EditBookInput) => void;
   onMarkFinished: (bookId: string) => void;
@@ -30,6 +37,7 @@ const AUDIO_PROVENANCES: Provenance[] = ['Library Loan', 'Audiobook'];
 export function EditBookTray({
   isOpen,
   book,
+  noteCount = 0,
   onClose,
   onSave,
   onMarkFinished,
@@ -50,6 +58,9 @@ export function EditBookTray({
   const [provenance, setProvenance] = useState<Provenance | undefined>(undefined);
   const [dueDate, setDueDate] = useState('');
   const [targetDate, setTargetDate] = useState('');
+  const [startedDate, setStartedDate] = useState('');
+  const [finishedDate, setFinishedDate] = useState('');
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   const [coverMode, setCoverMode] = useState<CoverMode>('cloth');
   const [coverUrl, setCoverUrl] = useState<string | undefined>(undefined);
@@ -95,6 +106,9 @@ export function EditBookTray({
       setProvenance(book.provenance);
       setDueDate(book.dueDate ?? addDaysFromToday(14));
       setTargetDate(book.targetDate ?? '');
+      setStartedDate(isoToDateInput(book.startedAt));
+      setFinishedDate(isoToDateInput(book.finishedAt));
+      setConfirmingRemove(false);
       setCoverUrl(book.coverUrl);
       setCustomCoverDataUrl(book.customCoverDataUrl);
       setCoverTone(book.coverTone);
@@ -188,6 +202,11 @@ export function EditBookTray({
       coverUrl,
       customCoverDataUrl,
       coverTone,
+      startedAt: startedDate ? dateInputToIso(startedDate) : undefined,
+      finishedAt:
+        book.status === 'finished' && finishedDate
+          ? dateInputToIso(finishedDate)
+          : undefined,
     });
     onClose();
   };
@@ -506,12 +525,59 @@ export function EditBookTray({
           </div>
         )}
 
+        {book.status !== 'tbr' && (
+          <div className={book.status === 'finished' ? 'tray-grid-2' : 'field-group'}>
+            <div className="field-group">
+              <label className="field-label" htmlFor="edit-book-started">
+                Date started
+              </label>
+              <input
+                id="edit-book-started"
+                type="date"
+                className="due-slip__date-input tabular-nums"
+                value={startedDate}
+                onClick={(e) => {
+                  try {
+                    e.currentTarget.showPicker?.();
+                  } catch {
+                    // Ignore
+                  }
+                }}
+                onChange={(e) => setStartedDate(e.target.value)}
+              />
+            </div>
+
+            {book.status === 'finished' && (
+              <div className="field-group">
+                <label className="field-label" htmlFor="edit-book-finished">
+                  Date finished
+                </label>
+                <input
+                  id="edit-book-finished"
+                  type="date"
+                  className="due-slip__date-input tabular-nums"
+                  value={finishedDate}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Ignore
+                    }
+                  }}
+                  onChange={(e) => setFinishedDate(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
         <button type="submit" className="tray-submit-btn" disabled={!isValid}>
           Save changes
         </button>
 
-        <div className="tray-secondary-actions tray-secondary-actions--wrap">
-          {book.status !== 'finished' && (
+        {/* Clean status actions separated from destructive remove */}
+        {book.status !== 'finished' && (
+          <div className="edit-status-actions">
             <button
               type="button"
               className="tray-outline-btn"
@@ -519,46 +585,79 @@ export function EditBookTray({
             >
               Mark finished
             </button>
-          )}
-          {book.status === 'reading' && (
+            {book.status === 'reading' && (
+              <button
+                type="button"
+                className="tray-outline-btn"
+                onClick={() => {
+                  onPause(book.id);
+                  onClose();
+                }}
+              >
+                {book.provenance === 'Library Loan' ? 'Pause loan' : 'Pause'}
+              </button>
+            )}
+            {book.status !== 'dnf' && (
+              <button
+                type="button"
+                className="tray-outline-btn"
+                onClick={() => {
+                  onMarkDnf(book.id);
+                  onClose();
+                }}
+              >
+                Did not finish
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="edit-danger-footer">
+          {confirmingRemove ? (
+            <div className="edit-danger-confirm" role="alert">
+              <span className="edit-danger-confirm__text">
+                Remove “{book.title}”
+                {noteCount > 0
+                  ? ` and ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`
+                  : ''}
+                ?
+              </span>
+              <div className="edit-danger-confirm__btns">
+                <button
+                  type="button"
+                  className="tray-outline-btn"
+                  style={{ height: '34px', flex: 'none', padding: '0 12px' }}
+                  onClick={() => setConfirmingRemove(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="tray-danger-btn"
+                  style={{ height: '34px', padding: '0 14px' }}
+                  onClick={() => {
+                    onDelete(book.id);
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
             <button
               type="button"
-              className="tray-outline-btn"
-              onClick={() => {
-                onPause(book.id);
-                onClose();
-              }}
+              className="tray-danger-icon-btn"
+              onClick={() => setConfirmingRemove(true)}
+              aria-label={`Remove ${book.title}`}
+              title="Remove book"
             >
-              {book.provenance === 'Library Loan' ? 'Pause loan' : 'Pause'}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="M19 6l-1 14H6L5 6" />
+              </svg>
             </button>
           )}
-          {book.status !== 'dnf' && book.status !== 'finished' && (
-            <button
-              type="button"
-              className="tray-outline-btn"
-              onClick={() => {
-                onMarkDnf(book.id);
-                onClose();
-              }}
-            >
-              Did not finish
-            </button>
-          )}
-          <button
-            type="button"
-            className="tray-danger-btn"
-            onClick={() => {
-              onDelete(book.id);
-              onClose();
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M8 6V4h8v2" />
-              <path d="M19 6l-1 14H6L5 6" />
-            </svg>
-            <span>Remove</span>
-          </button>
         </div>
       </form>
     </BaseTray>

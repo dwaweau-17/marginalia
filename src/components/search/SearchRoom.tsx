@@ -22,6 +22,7 @@ interface SearchRoomProps {
   stackCopies: StackCopy[];
   stackLoans: StackLoan[];
   onOpenBook: (book: Book) => void;
+  onOpenBooksRoom: () => void;
   onOpenCatalogInfo: (catalogBook: CatalogBook) => void;
   onQuickAddCatalogBook: (catalogBook: CatalogBook) => void;
   onAddBook: (prefillTitle?: string, catalogBook?: CatalogBook | null) => void;
@@ -44,6 +45,7 @@ export function SearchRoom({
   stackCopies,
   stackLoans,
   onOpenBook,
+  onOpenBooksRoom,
   onOpenCatalogInfo,
   onQuickAddCatalogBook,
   onAddBook,
@@ -213,6 +215,11 @@ export function SearchRoom({
           className="search-box__input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onFocus={(e) => {
+            if (e.currentTarget.value.length > 0) {
+              e.currentTarget.select();
+            }
+          }}
           placeholder="Search books, authors, or notes…"
           aria-label="Search books, authors, or notes"
         />
@@ -255,9 +262,19 @@ export function SearchRoom({
         <section aria-label="Your books">
           <div className="section-heading">
             <h2 className="section-heading__title">In your library</h2>
-            <span className="section-heading__meta tabular-nums">
-              {books.length} {books.length === 1 ? 'book' : 'books'}
-            </span>
+            {books.length > recentBooks.length ? (
+              <button
+                type="button"
+                className="pin-card-action"
+                onClick={onOpenBooksRoom}
+              >
+                View all ({books.length}) ›
+              </button>
+            ) : (
+              <span className="section-heading__meta tabular-nums">
+                {books.length} {books.length === 1 ? 'book' : 'books'}
+              </span>
+            )}
           </div>
           <div className="tbr-list">
             {recentBooks.map((book) => {
@@ -366,7 +383,7 @@ export function SearchRoom({
                         disabled={isLoaned}
                         onClick={() => onCheckoutStackCopy(copy)}
                       >
-                        {isLoaned ? 'On loan' : 'Check out'}
+                        {isLoaned ? 'Borrowed' : 'Borrow'}
                       </button>
                     </article>
                   );

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type TouchEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type SyntheticEvent,
+  type TouchEvent,
+} from 'react';
 import type { Book } from '../../types/marginalia';
 import { isAudioBook } from '../../utils/pacing';
 import { resolveBookCoverSrc } from '../common/BookCoverThumb';
@@ -26,16 +33,34 @@ export function BookHeroCard({
 }: BookHeroCardProps) {
   const [dragOffsetX, setDragOffsetX] = useState(0);
   const [imgFailed, setImgFailed] = useState(false);
+  const [artDims, setArtDims] = useState<{ width: number; height: number } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; locked?: 'x' | 'y' } | null>(null);
 
   const coverSrc = resolveBookCoverSrc(book);
   useEffect(() => {
     setImgFailed(false);
+    setArtDims(null);
   }, [coverSrc, book.id]);
 
+  const handleArtLoad = (e: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth, naturalHeight } = e.currentTarget;
+    if (!naturalWidth || !naturalHeight) return;
+    const maxW = 228;
+    const maxH = 290;
+    const scale = Math.min(maxW / naturalWidth, maxH / naturalHeight);
+    const width = Math.max(148, Math.min(maxW, Math.round(naturalWidth * scale)));
+    const height = Math.max(176, Math.min(maxH, Math.round(naturalHeight * scale)));
+    setArtDims({ width, height });
+  };
+
   const showArtCover = Boolean(coverSrc) && !imgFailed;
+  const heroWidth = showArtCover && artDims ? artDims.width : showArtCover ? 194 : 218;
+  const heroHeight = showArtCover && artDims ? artDims.height : 290;
   const showRibbon = book.currentPage > 0;
-  const ribbonHeightPx = Math.round(46 + (Math.max(0, Math.min(100, percent)) / 100) * 216);
+  const maxRibbonTravel = Math.max(110, heroHeight - 74);
+  const ribbonHeightPx = Math.round(
+    46 + (Math.max(0, Math.min(100, percent)) / 100) * maxRibbonTravel
+  );
   const audio = isAudioBook(book);
   const stampLabel = book.provenance
     ? audio && book.provenance === 'Library Loan'
@@ -93,9 +118,26 @@ export function BookHeroCard({
 
   const dragScale = 1 - Math.min(0.045, Math.abs(dragOffsetX) / 2200);
 
+  const stageStyle = {
+    '--hero-w': `${heroWidth}px`,
+    '--hero-h': `${heroHeight}px`,
+  } as CSSProperties;
+
+  const heroStyle: CSSProperties = {
+    ...(showArtCover
+      ? { width: `${heroWidth}px`, height: `${heroHeight}px` }
+      : {}),
+    ...(dragOffsetX !== 0
+      ? {
+          transform: `translate3d(${dragOffsetX}px, 0, 0) scale(${dragScale}) rotate(${dragOffsetX * 0.055}deg)`,
+          transition: 'none',
+        }
+      : {}),
+  };
+
   return (
     <div className="book-hero-wrap">
-      <div className="book-hero-stage">
+      <div className="book-hero-stage" style={stageStyle}>
         {canSwipe && (
           <>
             <span className="reading-carousel__peek reading-carousel__peek--left" aria-hidden="true" />
@@ -107,14 +149,7 @@ export function BookHeroCard({
           className={`book-hero book-hero--${book.coverTone} ${
             showArtCover ? 'book-hero--art' : ''
           } ${enterClass}`}
-          style={
-            dragOffsetX !== 0
-              ? {
-                  transform: `translate3d(${dragOffsetX}px, 0, 0) scale(${dragScale}) rotate(${dragOffsetX * 0.055}deg)`,
-                  transition: 'none',
-                }
-              : undefined
-          }
+          style={heroStyle}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -143,6 +178,7 @@ export function BookHeroCard({
                   src={coverSrc!}
                   alt={`${book.title} cover`}
                   className="book-hero__art-img"
+                  onLoad={handleArtLoad}
                   onError={() => setImgFailed(true)}
                 />
                 <div className="book-hero__art-scrim" aria-hidden="true" />

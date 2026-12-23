@@ -13,6 +13,7 @@ import {
   computePacing,
   formatPinAnchor,
   formatPosition,
+  formatReadingDate,
   formatShortDate,
   formatTotalLength,
   getBookFormat,
@@ -21,6 +22,7 @@ import {
   splitMinutes,
 } from '../../utils/pacing';
 import { BookCoverThumb, resolveBookCoverSrc } from '../common/BookCoverThumb';
+import { NoteProgressTrack } from '../common/NoteProgressTrack';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
@@ -45,13 +47,16 @@ interface BookFolioTrayProps {
   onClose: () => void;
   onPinNote: (bookId: string, presetPercent?: number) => void;
   onEditBook: (bookId: string) => void;
+  onOpenBookInfo: (bookId: string) => void;
   onManageShelves: (bookId: string) => void;
   onStartOrResume: (bookId: string) => void;
+  onStartReread: (bookId: string) => void;
   onOpenInReading: (bookId: string) => void;
   onEditPin: (pinId: string, updates: EditPinInput) => void;
   onDeletePin: (pinId: string) => void;
   onUpdateFinalImpression: (bookId: string, text: string) => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
+  onRenewStackLoan: (copyId: string) => void;
   onRequestReturnStackCopy: (copy: StackCopy) => void;
   onToggleStackNoteMark: (noteId: string, mark: MarginMarkKind) => void;
 }
@@ -72,13 +77,16 @@ export function BookFolioTray({
   onClose,
   onPinNote,
   onEditBook,
+  onOpenBookInfo,
   onManageShelves,
   onStartOrResume,
+  onStartReread,
   onOpenInReading,
   onEditPin,
   onDeletePin,
   onUpdateFinalImpression,
   onCheckoutStackCopy,
+  onRenewStackLoan,
   onRequestReturnStackCopy,
   onToggleStackNoteMark,
 }: BookFolioTrayProps) {
@@ -117,10 +125,14 @@ export function BookFolioTray({
       .sort((a, b) => a.percent - b.percent || a.page - b.page);
   }, [book, pins, kindFilter, searchQuery]);
 
-  const totalBookPins = useMemo(
-    () => (book ? pins.filter((p) => p.bookId === book.id).length : 0),
-    [book, pins]
-  );
+  const allBookPinsSorted = useMemo(() => {
+    if (!book) return [];
+    return [...pins]
+      .filter((p) => p.bookId === book.id)
+      .sort((a, b) => a.percent - b.percent || a.page - b.page);
+  }, [book, pins]);
+
+  const totalBookPins = allBookPinsSorted.length;
 
   const bookSessions = useMemo(() => {
     if (!book) return [];
@@ -218,6 +230,39 @@ export function BookFolioTray({
           ? 'Read again'
           : 'Start reading';
 
+  const scrollToElement = (elementId: string) => {
+    const el = document.getElementById(elementId);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const completedReadCount =
+    (book.readHistory?.length ?? 0) + (book.status === 'finished' ? 1 : 0);
+
+  const dateLine = (() => {
+    if (book.status === 'finished') {
+      const started = formatReadingDate(book.startedAt);
+      const finished = book.finishedAt ? formatReadingDate(book.finishedAt) : null;
+      const prefix = completedReadCount > 1 ? `Read ${completedReadCount}× · ` : '';
+      if (finished && finished !== started) return `${prefix}${started} – ${finished}`;
+      return finished ? `${prefix}Finished ${finished}` : `${prefix}Started ${started}`;
+    }
+    if (book.status === 'reading') {
+      const prefix = book.readHistory?.length ? `Re-read #${book.readHistory.length + 1} · ` : '';
+      return `${prefix}Started ${formatReadingDate(book.startedAt)}`;
+    }
+    if (book.status === 'paused') {
+      return book.pausedAt
+        ? `Started ${formatReadingDate(book.startedAt)} · Paused ${formatReadingDate(book.pausedAt)}`
+        : `Started ${formatReadingDate(book.startedAt)}`;
+    }
+    if (book.status === 'dnf') {
+      return book.dnfAt
+        ? `Set aside ${formatReadingDate(book.dnfAt)}`
+        : `Started ${formatReadingDate(book.startedAt)}`;
+    }
+    return null;
+  })();
+
   return (
     <BaseTray
       isOpen={isOpen}
@@ -227,35 +272,32 @@ export function BookFolioTray({
     >
       <div className="folio-stack">
         <div className="folio-hero">
-          <BookCoverThumb
-            title={book.title}
-            coverTone={book.coverTone}
-            coverSrc={resolveBookCoverSrc(book)}
-            size="lg"
-          />
+          <button
+            type="button"
+            className="folio-cover-btn"
+            onClick={() => onOpenBookInfo(book.id)}
+            aria-label={`View book info for ${book.title}`}
+            title="Book info"
+          >
+            <BookCoverThumb
+              title={book.title}
+              coverTone={book.coverTone}
+              coverSrc={resolveBookCoverSrc(book)}
+              size="lg"
+            />
+            <span className="folio-cover-btn__badge" aria-hidden="true">
+              i
+            </span>
+          </button>
+
           <div className="folio-hero__info">
-            <div className="folio-hero__top-row">
-              <div className="tbr-item__badges">
-                <span className="copy-badge copy-badge--accent tabular-nums">
-                  {statusText}
-                </span>
-                {book.provenance && (
-                  <span className="copy-badge">{book.provenance}</span>
-                )}
-              </div>
-              {/* Pencil edit icon positioned safely away from the tray close '×' */}
-              <button
-                type="button"
-                className="tray-icon-btn"
-                onClick={() => onEditBook(book.id)}
-                aria-label={`Edit ${book.title}`}
-                title="Edit book"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                </svg>
-              </button>
+            <div className="tbr-item__badges">
+              <span className="copy-badge copy-badge--accent tabular-nums">
+                {statusText}
+              </span>
+              {book.provenance && (
+                <span className="copy-badge">{book.provenance}</span>
+              )}
             </div>
             <p className="folio-hero__detail tabular-nums">
               {book.status === 'tbr'
@@ -267,22 +309,49 @@ export function BookFolioTray({
             <p className="folio-hero__sub tabular-nums">
               {totalBookPins} {totalBookPins === 1 ? 'note saved' : 'notes saved'}
             </p>
+            {dateLine && (
+              <p className="folio-hero__dates tabular-nums">{dateLine}</p>
+            )}
           </div>
+
+          {/* Pencil edit icon at top-right, decoupled from status badge spacing */}
+          <button
+            type="button"
+            className="tray-icon-btn"
+            onClick={() => onEditBook(book.id)}
+            aria-label={`Edit ${book.title}`}
+            title="Edit book"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
         </div>
 
         {/* Spacious thumb-friendly action row */}
         <div className="folio-action-bar">
-          <button
-            type="button"
-            className="folio-action-btn folio-action-btn--primary"
-            onClick={() =>
-              book.status === 'reading'
-                ? onOpenInReading(book.id)
-                : onStartOrResume(book.id)
-            }
-          >
-            {primaryActionLabel}
-          </button>
+          {book.status === 'finished' ? (
+            <button
+              type="button"
+              className="folio-action-btn folio-action-btn--primary"
+              onClick={() => onStartReread(book.id)}
+            >
+              Start a re-read
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="folio-action-btn folio-action-btn--primary"
+              onClick={() =>
+                book.status === 'reading'
+                  ? onOpenInReading(book.id)
+                  : onStartOrResume(book.id)
+              }
+            >
+              {primaryActionLabel}
+            </button>
+          )}
           <button
             type="button"
             className="folio-action-btn"
@@ -295,19 +364,19 @@ export function BookFolioTray({
           </button>
         </div>
 
-        {/* Scalable Shelf Assignment Row (opens scrollable ShelfPickerTray) */}
+        {/* Clean Status & Tags row — never displays Paused status as a shelf name */}
         <button
           type="button"
           className="disclosure-bar"
           onClick={() => onManageShelves(book.id)}
         >
           <span>
-            Shelves:{' '}
-            <strong>
-              {assignedShelves.length > 0
-                ? assignedShelves.map((s) => s.name).join(', ')
-                : statusText.split(' · ')[0]}
-            </strong>
+            Tags:{' '}
+            {assignedShelves.length > 0 ? (
+              <strong>{assignedShelves.map((s) => s.name).join(', ')}</strong>
+            ) : (
+              <span className="field-hint">None yet · add tags</span>
+            )}
           </span>
           <span className="club-bridge-btn__right" style={{ fontSize: '0.74rem' }}>
             Edit ›
@@ -435,13 +504,22 @@ export function BookFolioTray({
                       setSection('copy');
                     }}
                   >
-                    Check out
+                    Borrow
                   </button>
                 </div>
               </div>
               <p className="stack-copy__note" style={{ margin: 0 }}>
                 {surfacedCopy.copyNote}
               </p>
+              <NoteProgressTrack
+                compact
+                percent={null}
+                markers={surfacedCopy.notes.map((n) => ({
+                  id: n.id,
+                  percent: n.percent,
+                  kind: n.kind,
+                }))}
+              />
               <div className="tbr-item__badges">
                 {surfacedAffinity && (
                   <span className="copy-badge copy-badge--accent">
@@ -460,6 +538,19 @@ export function BookFolioTray({
 
         {section === 'notes' && (
           <div className="field-group" style={{ gap: '12px' }}>
+            {totalBookPins > 0 && (
+              <NoteProgressTrack
+                percent={percent}
+                markers={allBookPinsSorted.map((p) => ({
+                  id: p.id,
+                  percent: p.percent,
+                  kind: p.kind,
+                  label: formatPinAnchor(book, p),
+                }))}
+                onSelectMarker={(pinId) => scrollToElement(`folio-pin-${pinId}`)}
+              />
+            )}
+
             {totalBookPins > 0 && (
               <div className="folio-filter-row">
                 <div className="note-composer__toggle" role="tablist" aria-label="Filter notes">
@@ -561,7 +652,11 @@ export function BookFolioTray({
                   }
 
                   return (
-                    <article key={pin.id} className="ledger-entry">
+                    <article
+                      key={pin.id}
+                      id={`folio-pin-${pin.id}`}
+                      className="ledger-entry"
+                    >
                       <div className="ledger-entry__top">
                         <span className="ledger-entry__tag">
                           {pin.kind === 'quote' ? 'Quote' : 'Note'}
@@ -613,6 +708,32 @@ export function BookFolioTray({
                 </div>
               </div>
             )}
+
+            {book.readHistory && book.readHistory.length > 0 && (
+              <div className="folio-sessions">
+                <span className="field-label">
+                  Past reads ({book.readHistory.length})
+                </span>
+                <div className="folio-sessions__list tabular-nums">
+                  {[...book.readHistory].reverse().map((rec, idx) => (
+                    <div key={`${rec.startedAt}-${idx}`} className="folio-history-item">
+                      <div className="folio-sessions__row">
+                        <span>Read #{book.readHistory!.length - idx}</span>
+                        <span className="field-hint">
+                          {formatReadingDate(rec.startedAt)}
+                          {rec.finishedAt ? ` – ${formatReadingDate(rec.finishedAt)}` : ''}
+                        </span>
+                      </div>
+                      {rec.finalImpression && (
+                        <p className="ledger-entry__impression" style={{ margin: '2px 0 0' }}>
+                          “{rec.finalImpression}”
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -624,17 +745,36 @@ export function BookFolioTray({
                 {loanDaysLeft !== null &&
                   ` · ${loanDaysLeft <= 0 ? 'Due today' : `${loanDaysLeft}d left`}`}
               </span>
-              <button
-                type="button"
-                className="club-open-book-btn"
-                onClick={() => onRequestReturnStackCopy(loanedCopy)}
-              >
-                Return copy
-              </button>
+              <div className="loan-header-actions">
+                <button
+                  type="button"
+                  className="pin-card-action"
+                  onClick={() => onRenewStackLoan(loanedCopy.id)}
+                >
+                  Renew +14d
+                </button>
+                <button
+                  type="button"
+                  className="club-open-book-btn"
+                  onClick={() => onRequestReturnStackCopy(loanedCopy)}
+                >
+                  Return
+                </button>
+              </div>
             </div>
             <p className="field-hint" style={{ margin: 0 }}>
               {loanedCopy.copyNote}
             </p>
+            <NoteProgressTrack
+              percent={percent}
+              markers={sortedCopyNotes.map((n) => ({
+                id: n.id,
+                percent: n.percent,
+                kind: n.kind,
+                label: n.chapter ? `${n.percent}% · ${n.chapter}` : `${n.percent}%`,
+              }))}
+              onSelectMarker={(noteId) => scrollToElement(`folio-copy-note-${noteId}`)}
+            />
 
             <div className="club-notes-list">
               {sortedCopyNotes.map((note) => {
@@ -647,6 +787,7 @@ export function BookFolioTray({
                 return (
                   <article
                     key={note.id}
+                    id={`folio-copy-note-${note.id}`}
                     className={`club-note ${isLocked ? 'club-note--locked' : ''}`}
                     data-locked={isLocked ? 'true' : 'false'}
                   >

@@ -8,6 +8,7 @@ import {
   type WorkDetails,
 } from '../../utils/catalog';
 import { BookCoverThumb } from '../common/BookCoverThumb';
+import { NoteProgressTrack } from '../common/NoteProgressTrack';
 import { BaseTray } from './BaseTray';
 
 interface CatalogBookInfoTrayProps {
@@ -178,7 +179,7 @@ export function CatalogBookInfoTray({
               className="folio-action-btn"
               onClick={() => onOpenShelfPicker(enrichedBook, editionVerified)}
             >
-              <span>Add to shelf</span>
+              <span>Add to library</span>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M6 9l6 6 6-6" />
               </svg>
@@ -241,13 +242,22 @@ export function CatalogBookInfoTray({
                     });
                   }}
                 >
-                  {loanedCopyIds.has(surfacedCopy.id) ? 'On loan' : 'Check out'}
+                  {loanedCopyIds.has(surfacedCopy.id) ? 'Borrowed' : 'Borrow'}
                 </button>
               </div>
             </div>
             <p className="stack-copy__note" style={{ margin: 0 }}>
               {surfacedCopy.copyNote}
             </p>
+            <NoteProgressTrack
+              compact
+              percent={null}
+              markers={surfacedCopy.notes.map((n) => ({
+                id: n.id,
+                percent: n.percent,
+                kind: n.kind,
+              }))}
+            />
             <div className="tbr-item__badges">
               {surfacedAffinity && (
                 <span className="copy-badge copy-badge--accent">

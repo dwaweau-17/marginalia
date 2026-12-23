@@ -22,6 +22,7 @@ import { AddBookTray } from './components/trays/AddBookTray';
 import { EditBookTray } from './components/trays/EditBookTray';
 import { CreateClubTray } from './components/trays/CreateClubTray';
 import { BookFolioTray } from './components/trays/BookFolioTray';
+import { BookInfoTray } from './components/trays/BookInfoTray';
 import { AllNotesTray } from './components/trays/AllNotesTray';
 import { FinishBookTray } from './components/trays/FinishBookTray';
 import { CatalogBookInfoTray } from './components/trays/CatalogBookInfoTray';
@@ -37,6 +38,7 @@ type ActiveTray =
   | 'edit-book'
   | 'create-club'
   | 'folio'
+  | 'book-info'
   | 'all-notes'
   | 'finish-book'
   | 'catalog-info'
@@ -73,6 +75,7 @@ export default function App() {
     editBook,
     verifyBookLength,
     markBookFinished,
+    startRereadBook,
     updateBookShelves,
     updateFinalImpression,
     markBookDnf,
@@ -83,6 +86,7 @@ export default function App() {
     deleteShelf,
     addClub,
     checkoutStackCopy,
+    renewStackLoan,
     toggleStackNoteMark,
     returnStackCopyWithFeedback,
     updateOwnerName,
@@ -111,7 +115,8 @@ export default function App() {
 
   const activeTrayRef = useRef<ActiveTray>('none');
   const activeRoomRef = useRef<RoomId>('reading');
-  const trayHistoryPushedRef = useRef(false);
+  const trayStackRef = useRef<ActiveTray[]>([]);
+  const trayHistoryDepthRef = useRef(0);
   const roomHistoryPushedRef = useRef(false);
   const ignoreNextPopRef = useRef(false);
 
@@ -132,14 +137,24 @@ export default function App() {
   const stackNoteMarks = state.stackNoteMarks ?? {};
   const appreciatedReaders = state.appreciatedReaders ?? {};
 
-  const openTray = useCallback((tray: ActiveTray) => {
-    if (tray === 'none') return;
-    if (!trayHistoryPushedRef.current) {
-      window.history.pushState({ marginalia: 'tray', tray }, '');
-      trayHistoryPushedRef.current = true;
-    }
-    setActiveTray(tray);
-  }, []);
+  const openTray = useCallback(
+    (tray: ActiveTray, opts?: { pushCurrent?: boolean }) => {
+      if (tray === 'none') return;
+      if (opts?.pushCurrent && activeTrayRef.current !== 'none') {
+        trayStackRef.current = [...trayStackRef.current, activeTrayRef.current];
+        window.history.pushState({ marginalia: 'tray', tray }, '');
+        trayHistoryDepthRef.current += 1;
+      } else {
+        trayStackRef.current = [];
+        if (trayHistoryDepthRef.current === 0) {
+          window.history.pushState({ marginalia: 'tray', tray }, '');
+          trayHistoryDepthRef.current = 1;
+        }
+      }
+      setActiveTray(tray);
+    },
+    []
+  );
 
   const openAddBookTray = useCallback(
     (
@@ -189,11 +204,35 @@ export default function App() {
   );
 
   const closeTray = useCallback(() => {
+    if (trayStackRef.current.length > 0) {
+      const prevTray = trayStackRef.current[trayStackRef.current.length - 1];
+      trayStackRef.current = trayStackRef.current.slice(0, -1);
+      setActiveTray(prevTray);
+      if (trayHistoryDepthRef.current > 0) {
+        trayHistoryDepthRef.current -= 1;
+        ignoreNextPopRef.current = true;
+        window.history.back();
+      }
+      return;
+    }
+
     setActiveTray('none');
-    if (trayHistoryPushedRef.current) {
-      trayHistoryPushedRef.current = false;
+    if (trayHistoryDepthRef.current > 0) {
+      const steps = trayHistoryDepthRef.current;
+      trayHistoryDepthRef.current = 0;
       ignoreNextPopRef.current = true;
-      window.history.back();
+      window.history.go(-steps);
+    }
+  }, []);
+
+  const dismissAllTrays = useCallback(() => {
+    trayStackRef.current = [];
+    setActiveTray('none');
+    if (trayHistoryDepthRef.current > 0) {
+      const steps = trayHistoryDepthRef.current;
+      trayHistoryDepthRef.current = 0;
+      ignoreNextPopRef.current = true;
+      window.history.go(-steps);
     }
   }, []);
 
@@ -205,7 +244,7 @@ export default function App() {
     } else if (
       nextRoom === 'reading' &&
       roomHistoryPushedRef.current &&
-      !trayHistoryPushedRef.current
+      trayHistoryDepthRef.current === 0
     ) {
       roomHistoryPushedRef.current = false;
       ignoreNextPopRef.current = true;
@@ -220,8 +259,14 @@ export default function App() {
         return;
       }
       if (activeTrayRef.current !== 'none') {
-        trayHistoryPushedRef.current = false;
-        setActiveTray('none');
+        trayHistoryDepthRef.current = Math.max(0, trayHistoryDepthRef.current - 1);
+        if (trayStackRef.current.length > 0) {
+          const prevTray = trayStackRef.current[trayStackRef.current.length - 1];
+          trayStackRef.current = trayStackRef.current.slice(0, -1);
+          setActiveTray(prevTray);
+        } else {
+          setActiveTray('none');
+        }
         return;
       }
       if (activeRoomRef.current !== 'reading') {
@@ -291,7 +336,13 @@ export default function App() {
   const handleReselectRoom = useCallback((room: RoomId) => {
     pagerHandleRef.current?.scrollRoomToTop(room);
     if (room === 'search') {
-      searchInputRef.current?.focus();
+      const el = searchInputRef.current;
+      if (el) {
+        el.focus();
+        if (el.value.length > 0) {
+          el.select();
+        }
+      }
     }
   }, []);
 
@@ -368,7 +419,7 @@ export default function App() {
         editionVerified?: boolean;
       }
     ) => {
-      const { bookId, needsLengthCheck } = checkoutStackCopy(copy, 14, catalogHint);
+      const { bookId, needsLengthCheck } = checkoutStackCopy(copy, 21, catalogHint);
       if (needsLengthCheck && bookId) {
         setVerifyLengthBookId(bookId);
         setVerifyLengthContext(
@@ -377,9 +428,9 @@ export default function App() {
         openTray('verify-length');
       } else {
         if (activeTrayRef.current === 'catalog-info') {
-          closeTray();
+          dismissAllTrays();
         }
-        showToast(`Checked out ${copy.readerLabel}’s copy for 14 days`, {
+        showToast(`Borrowed ${copy.readerLabel}’s copy for 21 days`, {
           label: 'Read',
           onClick: () => {
             if (bookId) selectBook(bookId);
@@ -388,7 +439,15 @@ export default function App() {
         });
       }
     },
-    [checkoutStackCopy, openTray, closeTray, showToast, selectBook, navigateRoom]
+    [checkoutStackCopy, openTray, dismissAllTrays, showToast, selectBook, navigateRoom]
+  );
+
+  const handleRenewLoan = useCallback(
+    (copyId: string) => {
+      renewStackLoan(copyId, 14);
+      showToast('Loan renewed for +14 days');
+    },
+    [renewStackLoan, showToast]
   );
 
   const handleRequestReturnCopy = useCallback(
@@ -538,11 +597,11 @@ export default function App() {
               }}
               onAddShelf={(name) => {
                 addShelf(name);
-                showToast(`Added “${name}” shelf`);
+                showToast(`Added “${name}” tag`);
               }}
               onDeleteShelf={(shelfId) => {
                 deleteShelf(shelfId);
-                showToast('Shelf removed');
+                showToast('Tag removed');
               }}
               onUpdateOwnerName={updateOwnerName}
               onExportBackup={() => {
@@ -603,6 +662,7 @@ export default function App() {
               onOpenBookFolio={openBookFolio}
               onOpenCreateClub={() => openTray('create-club')}
               onCheckoutStackCopy={handleCheckoutCopy}
+              onRenewStackLoan={handleRenewLoan}
               onRequestReturnStackCopy={handleRequestReturnCopy}
               onToggleStackNoteMark={toggleStackNoteMark}
             />
@@ -616,6 +676,7 @@ export default function App() {
               stackCopies={liveStackCopies}
               stackLoans={state.stackLoans}
               onOpenBook={handleOpenFromSearch}
+              onOpenBooksRoom={() => navigateRoom('books')}
               onOpenCatalogInfo={openCatalogInfo}
               onQuickAddCatalogBook={handleQuickAddCatalogBook}
               onAddBook={(title, cat) => openAddBookTray(title, cat, 'search')}
@@ -678,7 +739,7 @@ export default function App() {
           onClose={closeTray}
           onOpenExistingBook={(bookId) => {
             setTargetBookId(bookId);
-            setActiveTray('folio');
+            openTray('folio');
           }}
           onStartReadingNow={(enriched, editionVerified) => {
             addCatalogBookDirect(enriched, 'reading', [], editionVerified);
@@ -689,13 +750,14 @@ export default function App() {
               catalogBook: enriched,
               editionVerified,
             });
-            setActiveTray('shelf-picker');
+            openTray('shelf-picker', { pushCurrent: true });
           }}
           onCheckoutStackCopy={handleCheckoutCopy}
         />
 
         <ShelfPickerTray
           isOpen={activeTray === 'shelf-picker'}
+          mode={shelfPickerCtx?.kind === 'catalog' ? 'add' : 'edit'}
           bookTitle={
             shelfPickerCtx?.kind === 'catalog'
               ? shelfPickerCtx.catalogBook.title
@@ -713,7 +775,7 @@ export default function App() {
           }
           shelves={state.shelves}
           submitLabel={
-            shelfPickerCtx?.kind === 'catalog' ? 'Add book' : 'Save shelves'
+            shelfPickerCtx?.kind === 'catalog' ? 'Add book' : 'Save'
           }
           onClose={closeTray}
           onCreateShelf={addShelf}
@@ -725,9 +787,11 @@ export default function App() {
                 shelfIds,
                 shelfPickerCtx.editionVerified
               );
+              dismissAllTrays();
             } else if (shelfPickerCtx?.kind === 'book') {
               updateBookShelves(shelfPickerCtx.bookId, status, shelfIds);
-              showToast('Shelves updated');
+              closeTray();
+              showToast('Updated status & tags');
             }
           }}
         />
@@ -770,6 +834,11 @@ export default function App() {
         <EditBookTray
           isOpen={activeTray === 'edit-book'}
           book={focusedBook}
+          noteCount={
+            focusedBook
+              ? state.pins.filter((p) => p.bookId === focusedBook.id).length
+              : 0
+          }
           onClose={closeTray}
           onSave={(bookId, payload) => {
             editBook(bookId, payload);
@@ -778,7 +847,7 @@ export default function App() {
           onMarkFinished={(bookId) => {
             markBookFinished(bookId);
             setFinishedBookId(bookId);
-            setActiveTray('finish-book');
+            openTray('finish-book');
           }}
           onPause={(bookId) => {
             const target = state.books.find((b) => b.id === bookId);
@@ -799,9 +868,20 @@ export default function App() {
           onDelete={(bookId) => {
             const target = state.books.find((b) => b.id === bookId);
             deleteBook(bookId);
+            dismissAllTrays();
             if (target) {
               showToast(`Removed “${target.title}”`);
             }
+          }}
+        />
+
+        <BookInfoTray
+          isOpen={activeTray === 'book-info'}
+          book={focusedBook}
+          onClose={closeTray}
+          onEditBook={(bookId) => {
+            setTargetBookId(bookId);
+            openTray('edit-book', { pushCurrent: true });
           }}
         />
 
@@ -820,24 +900,37 @@ export default function App() {
           onPinNote={(bookId, presetPct) => {
             setTargetBookId(bookId);
             setPinPresetPercent(presetPct);
-            setActiveTray('pin');
+            openTray('pin', { pushCurrent: true });
           }}
           onEditBook={(bookId) => {
             setTargetBookId(bookId);
-            setActiveTray('edit-book');
+            openTray('edit-book', { pushCurrent: true });
+          }}
+          onOpenBookInfo={(bookId) => {
+            setTargetBookId(bookId);
+            openTray('book-info', { pushCurrent: true });
           }}
           onManageShelves={(bookId) => {
             setShelfPickerCtx({ kind: 'book', bookId });
-            setActiveTray('shelf-picker');
+            openTray('shelf-picker', { pushCurrent: true });
           }}
           onStartOrResume={(bookId) => {
             startOrResumeBook(bookId);
-            closeTray();
+            dismissAllTrays();
             navigateRoom('reading');
+          }}
+          onStartReread={(bookId) => {
+            const target = state.books.find((b) => b.id === bookId);
+            startRereadBook(bookId);
+            dismissAllTrays();
+            navigateRoom('reading');
+            if (target) {
+              showToast(`Started re-read of “${target.title}”`);
+            }
           }}
           onOpenInReading={(bookId) => {
             selectBook(bookId);
-            closeTray();
+            dismissAllTrays();
             navigateRoom('reading');
           }}
           onEditPin={(pinId, updates) => {
@@ -853,6 +946,7 @@ export default function App() {
             showToast('Closing thought saved');
           }}
           onCheckoutStackCopy={handleCheckoutCopy}
+          onRenewStackLoan={handleRenewLoan}
           onRequestReturnStackCopy={handleRequestReturnCopy}
           onToggleStackNoteMark={toggleStackNoteMark}
         />
@@ -866,8 +960,8 @@ export default function App() {
             verifyBookLength(bookId, fmt, total);
             showToast(
               fmt === 'percent'
-                ? 'Tracking by % · Copy checked out'
-                : `Set to ${total} pages · Copy checked out`
+                ? 'Tracking by % · Copy borrowed for 21 days'
+                : `Set to ${total} pages · Copy borrowed for 21 days`
             );
           }}
         />
@@ -896,7 +990,7 @@ export default function App() {
           onClose={closeTray}
           onOpenBookFolio={(bookId) => {
             setTargetBookId(bookId);
-            setActiveTray('folio');
+            openTray('folio', { pushCurrent: true });
           }}
           onDeletePin={(pinId) => {
             deletePin(pinId);

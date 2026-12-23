@@ -5,6 +5,7 @@ import { BaseTray } from './BaseTray';
 interface ShelfPickerTrayProps {
   isOpen: boolean;
   bookTitle: string;
+  mode: 'add' | 'edit';
   initialStatus: BookStatus;
   initialShelfIds: string[];
   shelves: UserShelf[];
@@ -14,7 +15,7 @@ interface ShelfPickerTrayProps {
   onConfirm: (status: BookStatus, shelfIds: string[]) => void;
 }
 
-const CORE_SHELVES: { status: BookStatus; label: string; sub: string }[] = [
+const CORE_STATUSES: { status: BookStatus; label: string; sub: string }[] = [
   { status: 'tbr', label: 'Up Next', sub: 'Save to read later' },
   { status: 'reading', label: 'Reading', sub: 'Currently active' },
   { status: 'finished', label: 'Finished', sub: 'Completed books' },
@@ -24,6 +25,7 @@ const CORE_SHELVES: { status: BookStatus; label: string; sub: string }[] = [
 export function ShelfPickerTray({
   isOpen,
   bookTitle,
+  mode,
   initialStatus,
   initialShelfIds,
   shelves,
@@ -38,16 +40,30 @@ export function ShelfPickerTray({
   const [newShelfName, setNewShelfName] = useState('');
   const wasOpenRef = useRef(false);
 
-  // Initialize selection only when the tray opens (not on parent re-renders when adding a new shelf)
+  // Initialize selection only when the tray opens (not on parent re-renders when adding a tag)
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      setStatus(initialStatus === 'paused' ? 'tbr' : initialStatus);
+      setStatus(initialStatus);
       setSelectedShelfIds(initialShelfIds);
       setFilter('');
       setNewShelfName('');
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, initialStatus, initialShelfIds]);
+
+  const statusChoices = useMemo(() => {
+    if (initialStatus === 'paused') {
+      return [
+        {
+          status: 'paused' as BookStatus,
+          label: 'Paused',
+          sub: 'Shown in Up Next with your progress saved',
+        },
+        ...CORE_STATUSES,
+      ];
+    }
+    return CORE_STATUSES;
+  }, [initialStatus]);
 
   const filteredCustomShelves = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -77,15 +93,15 @@ export function ShelfPickerTray({
   return (
     <BaseTray
       isOpen={isOpen}
-      title="Choose shelf"
+      title={mode === 'add' ? 'Add to library' : 'Status & tags'}
       subtitle={bookTitle}
       onClose={onClose}
     >
       <div className="shelf-picker">
         <div className="field-group">
-          <span className="field-label">Main shelf</span>
-          <div className="shelf-picker__list" role="radiogroup" aria-label="Main shelf">
-            {CORE_SHELVES.map((item) => {
+          <span className="field-label">Reading status</span>
+          <div className="shelf-picker__list" role="radiogroup" aria-label="Reading status">
+            {statusChoices.map((item) => {
               const selected = status === item.status;
               return (
                 <button
@@ -115,7 +131,7 @@ export function ShelfPickerTray({
 
         <div className="field-group">
           <div className="field-label-row">
-            <span className="field-label">Your shelves (optional)</span>
+            <span className="field-label">Tags (optional)</span>
             {shelves.length > 0 && (
               <span className="field-hint tabular-nums">{shelves.length}</span>
             )}
@@ -128,8 +144,8 @@ export function ShelfPickerTray({
               style={{ height: '38px', width: '100%' }}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter your shelves…"
-              aria-label="Filter your shelves"
+              placeholder="Filter tags…"
+              aria-label="Filter tags"
             />
           )}
 
@@ -167,8 +183,8 @@ export function ShelfPickerTray({
               style={{ height: '38px', fontSize: '0.85rem' }}
               value={newShelfName}
               onChange={(e) => setNewShelfName(e.target.value)}
-              placeholder="+ Create a new shelf…"
-              aria-label="Create a new shelf"
+              placeholder="+ Create a new tag (e.g. Fantasy, Favorites)…"
+              aria-label="Create a new tag"
             />
             <button
               type="submit"
@@ -186,7 +202,6 @@ export function ShelfPickerTray({
           className="tray-submit-btn"
           onClick={() => {
             onConfirm(status, selectedShelfIds);
-            onClose();
           }}
         >
           {submitLabel}

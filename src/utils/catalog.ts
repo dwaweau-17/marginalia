@@ -33,6 +33,17 @@ export interface WorkDetails {
   subjects: string[];
 }
 
+export interface BookMetadata extends WorkDetails {
+  workKey?: string;
+  firstPublishYear?: number;
+  isbn?: string;
+  pageCount?: number;
+  coverUrl?: string;
+}
+
+const workDetailsCache = new Map<string, WorkDetails>();
+const bookMetadataCache = new Map<string, BookMetadata>();
+
 export function openLibraryCoverUrl(coverId: number, size: 'S' | 'M' | 'L' = 'L'): string {
   return `https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg`;
 }
@@ -285,8 +296,62 @@ export async function fetchWorkDetails(
   signal?: AbortSignal
 ): Promise<WorkDetails> {
   if (!workKey.startsWith('/works/')) return { subjects: [] };
+  const cached = workDetailsCache.get(workKey);
+  if (cached) return cached;
   const res = await fetch(`https://openlibrary.org${workKey}.json`, { signal });
   if (!res.ok) return { subjects: [] };
   const data: unknown = await res.json();
-  return normalizeWorkDetails(data);
+  const normalized = normalizeWorkDetails(data);
+  workDetailsCache.set(workKey, normalized);
+  return normalized;
+}
+
+/** Fetches cached Open Library metadata for any library book (by workKey or title/author fallback) */
+export async function fetchBookMetadata(
+  options: { workKey?: string; title: string; author: string },
+  signal?: AbortSignal
+): Promise<BookMetadata> {
+  const cacheKey =
+    options.workKey?.trim() ||
+    `${options.title.trim().toLowerCase()}::${options.author.trim().toLowerCase()}`;
+  const cached = bookMetadataCache.get(cacheKey);
+  if (cached) return cached;
+
+  let resolvedWorkKey = options.workKey?.trim();
+  let firstPublishYear: number | undefined;
+  let isbn: string | undefined;
+  let pageCount: number | undefined;
+  let coverUrl: string | undefined;
+
+  if (!resolvedWorkKey && options.title.trim()) {
+    const q = options.author.trim()
+      ? `${options.title.trim()} ${options.author.trim()}`
+      : options.title.trim();
+    const { items } = await searchOpenLibrary(q, { limit: 3, signal });
+    const match = items[0];
+    if (match) {
+      resolvedWorkKey = match.key;
+      firstPublishYear = match.firstPublishYear;
+      isbn = match.isbn;
+      pageCount = match.pageCount;
+      coverUrl = match.coverUrl;
+    }
+  }
+
+  const details =
+    resolvedWorkKey && resolvedWorkKey.startsWith('/works/')
+      ? await fetchWorkDetails(resolvedWorkKey, signal)
+      : { subjects: [] };
+
+  const result: BookMetadata = {
+    workKey: resolvedWorkKey,
+    description: details.description,
+    subjects: details.subjects,
+    firstPublishYear,
+    isbn,
+    pageCount,
+    coverUrl,
+  };
+  bookMetadataCache.set(cacheKey, result);
+  return result;
 }

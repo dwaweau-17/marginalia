@@ -14,7 +14,7 @@ import {
   isNoteUnlocked,
 } from '../../utils/pacing';
 import { BookHeroCard } from './BookHeroCard';
-import { ProgressTrack } from './ProgressTrack';
+import { ProgressTrack, type ProgressTrackMarker } from './ProgressTrack';
 import { LibraryDueSlip } from './LibraryDueSlip';
 
 interface ReadingRoomProps {
@@ -100,6 +100,21 @@ export function ReadingRoom({
     ? loanedCopy.notes.filter((n) => isNoteUnlocked(n.percent, pacing.percent)).length
     : 0;
   const loanDaysLeft = activeLoan ? getRemainingDays(activeLoan.dueAt) : null;
+
+  const progressMarkers: ProgressTrackMarker[] = [
+    ...bookPins.map((p) => ({
+      id: `own-${p.id}`,
+      percent: p.percent,
+      locked: false,
+      source: 'own' as const,
+    })),
+    ...(loanedCopy?.notes.map((n) => ({
+      id: `loan-${n.id}`,
+      percent: n.percent,
+      locked: !isNoteUnlocked(n.percent, pacing.percent),
+      source: 'borrowed' as const,
+    })) ?? []),
+  ];
 
   const goPrev = () => {
     if (readingBooks.length < 2) return;
@@ -203,7 +218,11 @@ export function ReadingRoom({
         </button>
       </div>
 
-      <ProgressTrack book={activeBook} percent={pacing.percent} />
+      <ProgressTrack
+        book={activeBook}
+        percent={pacing.percent}
+        markers={progressMarkers}
+      />
 
       <LibraryDueSlip
         book={activeBook}

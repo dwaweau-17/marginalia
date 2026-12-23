@@ -4,11 +4,14 @@ import {
   classifyDueTier,
   computePacing,
   computePercent,
+  dateInputToIso,
   formatDuration,
   formatPinAnchor,
   formatPosition,
+  formatReadingDate,
   formatTotalLength,
   isNoteUnlocked,
+  isoToDateInput,
   normalizeBookKey,
   reconcilePinsForBookEdit,
 } from './pacing';
@@ -182,5 +185,12 @@ describe('pacing & progress anchor invariants', () => {
     expect(normalizeBookKey('The Shadow of the Wind', 'Carlos Ruiz Zafón')).toBe(
       'shadow of the wind::carlos ruiz zaf n'
     );
+  });
+
+  it('round-trips local calendar date inputs without timezone day drift', () => {
+    const iso = dateInputToIso('2026-12-15');
+    expect(iso).toBeDefined();
+    expect(isoToDateInput(iso)).toBe('2026-12-15');
+    expect(formatReadingDate(iso!)).toMatch(/Dec 15/);
   });
 });

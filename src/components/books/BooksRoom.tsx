@@ -285,7 +285,7 @@ export function BooksRoom({
             onClick={() => setIsAddingShelf((v) => !v)}
             aria-expanded={isAddingShelf}
           >
-            + Shelf
+            + Tag
           </button>
         </div>
 
@@ -297,8 +297,8 @@ export function BooksRoom({
               style={{ height: '38px', fontSize: '0.86rem' }}
               value={newShelfName}
               onChange={(e) => setNewShelfName(e.target.value)}
-              placeholder="Shelf name (e.g. Favorites, Winter)"
-              aria-label="New shelf name"
+              placeholder="Tag name (e.g. Fantasy, Favorites)"
+              aria-label="New tag name"
               autoFocus
             />
             <button type="submit" className="profile-card__save-btn" style={{ height: '38px', padding: '0 14px' }}>
@@ -400,15 +400,20 @@ export function BooksRoom({
                     />
                     <div className="tbr-item__info">
                       <div className="ledger-entry__top">
-                        {book.provenance ? (
-                          <span className="copy-badge">
-                            {audio && book.provenance === 'Library Loan'
-                              ? 'Library · Audio'
-                              : book.provenance}
-                          </span>
-                        ) : (
-                          <span />
-                        )}
+                        <div className="tbr-item__badges">
+                          {book.provenance && (
+                            <span className="copy-badge">
+                              {audio && book.provenance === 'Library Loan'
+                                ? 'Library · Audio'
+                                : book.provenance}
+                            </span>
+                          )}
+                          {(book.readHistory?.length ?? 0) > 0 && (
+                            <span className="copy-badge copy-badge--accent tabular-nums">
+                              Read {(book.readHistory?.length ?? 0) + 1}×
+                            </span>
+                          )}
+                        </div>
                         <span className="ledger-entry__date tabular-nums">
                           {formatShortDate(book.finishedAt ?? book.startedAt)}
                         </span>
@@ -496,10 +501,10 @@ export function BooksRoom({
       )}
 
       {activeCustomShelf && (
-        <section className="tbr-list" aria-label={`${activeCustomShelf.name} shelf`}>
+        <section className="tbr-list" aria-label={`${activeCustomShelf.name} tag`}>
           <div className="section-heading" style={{ marginBottom: 0 }}>
             <span className="field-hint">
-              Assign books to “{activeCustomShelf.name}” from any book’s detail sheet.
+              Tag books as “{activeCustomShelf.name}” from any book’s detail sheet.
             </span>
             <button
               type="button"
@@ -509,12 +514,12 @@ export function BooksRoom({
                 setActiveShelf('up-next');
               }}
             >
-              Remove shelf
+              Remove tag
             </button>
           </div>
           {customShelfBooks.length === 0 ? (
             <div className="club-card">
-              <p className="club-card__book">No books on this shelf yet.</p>
+              <p className="club-card__book">No books tagged “{activeCustomShelf.name}” yet.</p>
             </div>
           ) : (
             customShelfBooks.map((book) => {
