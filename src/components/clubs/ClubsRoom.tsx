@@ -3,19 +3,13 @@ import type {
   Book,
   Club,
   ClubNote,
-  MarginMarkKind,
   StackCopy,
   StackLoan,
 } from '../../types/marginalia';
 import { computePacing, getRemainingDays, isNoteUnlocked } from '../../utils/pacing';
 import { BookCoverThumb } from '../common/BookCoverThumb';
 import { NoteProgressTrack } from '../common/NoteProgressTrack';
-
-const MARK_LABELS: { kind: MarginMarkKind; label: string }[] = [
-  { kind: 'felt', label: 'Felt this' },
-  { kind: 'thought', label: 'Made me think' },
-  { kind: 'different', label: 'Saw it differently' },
-];
+import { NOTE_REACTIONS } from '../trays/MarginTimelineTray';
 
 interface ClubsRoomProps {
   allBooks: Book[];
@@ -23,15 +17,15 @@ interface ClubsRoomProps {
   clubNotes: ClubNote[];
   stackCopies: StackCopy[];
   stackLoans: StackLoan[];
-  stackNoteMarks: Record<string, MarginMarkKind>;
+  noteReactions: Record<string, string[]>;
   appreciatedReaders: Record<string, { lastBookTitle: string; savedAt: string }>;
   onOpenBook: (bookId: string) => void;
-  onOpenBookFolio: (bookId: string) => void;
+  onOpenMarginTimeline: (bookId: string) => void;
   onOpenCreateClub: () => void;
   onCheckoutStackCopy: (copy: StackCopy) => void;
   onRenewStackLoan: (copyId: string) => void;
   onRequestReturnStackCopy: (copy: StackCopy) => void;
-  onToggleStackNoteMark: (noteId: string, mark: MarginMarkKind) => void;
+  onToggleReaction: (noteId: string, emoji: string) => void;
 }
 
 export function ClubsRoom({
@@ -40,15 +34,15 @@ export function ClubsRoom({
   clubNotes,
   stackCopies,
   stackLoans,
-  stackNoteMarks,
+  noteReactions,
   appreciatedReaders,
   onOpenBook,
-  onOpenBookFolio,
+  onOpenMarginTimeline,
   onOpenCreateClub,
   onCheckoutStackCopy,
   onRenewStackLoan,
   onRequestReturnStackCopy,
-  onToggleStackNoteMark,
+  onToggleReaction,
 }: ClubsRoomProps) {
   const [view, setView] = useState<'clubs' | 'stacks'>('clubs');
 
@@ -162,13 +156,22 @@ export function ClubsRoom({
                       ` · ${unlockedCount} of ${sortedNotes.length} unlocked`}
                   </span>
                   {clubBook && (
-                    <button
-                      type="button"
-                      className="club-open-book-btn"
-                      onClick={() => onOpenBook(clubBook.id)}
-                    >
-                      Open book
-                    </button>
+                    <div className="loan-header-actions">
+                      <button
+                        type="button"
+                        className="pin-card-action"
+                        onClick={() => onOpenMarginTimeline(clubBook.id)}
+                      >
+                        Timeline
+                      </button>
+                      <button
+                        type="button"
+                        className="club-open-book-btn"
+                        onClick={() => onOpenBook(clubBook.id)}
+                      >
+                        Open book
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -297,9 +300,9 @@ export function ClubsRoom({
                         <button
                           type="button"
                           className="club-open-book-btn"
-                          onClick={() => onOpenBookFolio(book.id)}
+                          onClick={() => onOpenMarginTimeline(book.id)}
                         >
-                          Open copy
+                          Margins ›
                         </button>
                       )}
                     </div>
@@ -319,7 +322,7 @@ export function ClubsRoom({
                         const anchorLabel = note.chapter
                           ? `${note.percent}% · ${note.chapter}`
                           : `${note.percent}%`;
-                        const activeMark = stackNoteMarks[note.id];
+                        const reactions = noteReactions[note.id] ?? [];
 
                         return (
                           <article
@@ -363,20 +366,20 @@ export function ClubsRoom({
 
                             {!isLocked && (
                               <div className="margin-marks-row">
-                                <div className="margin-marks-row__chips">
-                                  {MARK_LABELS.map((m) => {
-                                    const selected = activeMark === m.kind;
+                                <div className="reaction-picker" role="group" aria-label="React with emoji">
+                                  {NOTE_REACTIONS.map((emoji) => {
+                                    const active = reactions.includes(emoji);
                                     return (
                                       <button
-                                        key={m.kind}
+                                        key={emoji}
                                         type="button"
-                                        aria-pressed={selected}
-                                        className={`margin-mark-chip ${
-                                          selected ? 'margin-mark-chip--active' : ''
+                                        aria-pressed={active}
+                                        className={`reaction-btn ${
+                                          active ? 'reaction-btn--active' : ''
                                         }`}
-                                        onClick={() => onToggleStackNoteMark(note.id, m.kind)}
+                                        onClick={() => onToggleReaction(note.id, emoji)}
                                       >
-                                        {m.label}
+                                        {emoji}
                                       </button>
                                     );
                                   })}

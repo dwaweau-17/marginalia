@@ -115,6 +115,13 @@ export function migrateStateObject(parsed: unknown): MarginaliaState | null {
       obj.stackNoteMarks && typeof obj.stackNoteMarks === 'object'
         ? obj.stackNoteMarks
         : {},
+    noteReactions:
+      obj.noteReactions && typeof obj.noteReactions === 'object'
+        ? obj.noteReactions
+        : {},
+    seenUnlockedNoteIds: Array.isArray(obj.seenUnlockedNoteIds)
+      ? obj.seenUnlockedNoteIds.filter((id): id is string => typeof id === 'string')
+      : [],
     appreciatedReaders:
       obj.appreciatedReaders && typeof obj.appreciatedReaders === 'object'
         ? obj.appreciatedReaders

@@ -9,8 +9,7 @@ import type {
 } from '../../types/marginalia';
 import {
   computePacing,
-  formatPinAnchor,
-  getRemainingDays,
+  formatDistanceToPercent,
   isNoteUnlocked,
 } from '../../utils/pacing';
 import { BookHeroCard } from './BookHeroCard';
@@ -25,14 +24,17 @@ interface ReadingRoomProps {
   clubNotes: ClubNote[];
   stackLoans: StackLoan[];
   stackCopies: StackCopy[];
+  seenUnlockedNoteIds: string[];
   onSelectBook: (bookId: string) => void;
   onUpdateDate: (bookId: string, nextDate: string) => void;
   onPauseBook: (bookId: string) => void;
   onOpenBookFolio: (bookId: string) => void;
-  onOpenClubs: () => void;
+  onOpenMarginTimeline: (bookId: string) => void;
   onOpenLogSession: () => void;
   onOpenPinPage: () => void;
   onOpenAddBook: () => void;
+  onRenewStackLoan: (copyId: string) => void;
+  onRequestReturnStackCopy: (copy: StackCopy) => void;
 }
 
 export function ReadingRoom({
@@ -43,14 +45,17 @@ export function ReadingRoom({
   clubNotes,
   stackLoans,
   stackCopies,
+  seenUnlockedNoteIds,
   onSelectBook,
   onUpdateDate,
   onPauseBook,
   onOpenBookFolio,
-  onOpenClubs,
+  onOpenMarginTimeline,
   onOpenLogSession,
   onOpenPinPage,
   onOpenAddBook,
+  onRenewStackLoan,
+  onRequestReturnStackCopy,
 }: ReadingRoomProps) {
   const [enterDirection, setEnterDirection] = useState<'next' | 'prev' | null>(null);
 
@@ -76,42 +81,65 @@ export function ReadingRoom({
 
   const activeIndex = readingBooks.findIndex((b) => b.id === activeBook.id);
   const pacing = computePacing(activeBook);
+  const seenSet = new Set(seenUnlockedNoteIds);
 
-  const bookPins = [...pins]
-    .filter((p) => p.bookId === activeBook.id)
-    .sort((a, b) => new Date(b.pinnedAt).getTime() - new Date(a.pinnedAt).getTime());
-  const latestNote = bookPins[0];
-
+  const bookPins = pins.filter((p) => p.bookId === activeBook.id);
   const matchingClub = clubs.find((c) => c.bookId === activeBook.id);
   const bookClubNotes = matchingClub
-    ? clubNotes.filter((n) => n.bookId === activeBook.id)
+    ? clubNotes.filter(
+        (n) =>
+          (n.clubId ? n.clubId === matchingClub.id : n.bookId === matchingClub.bookId) &&
+          n.bookId === activeBook.id
+      )
     : [];
-  const unlockedClubCount = bookClubNotes.filter((n) =>
-    isNoteUnlocked(n.percent, pacing.percent)
-  ).length;
 
   const activeLoan = stackLoans.find((l) => l.bookId === activeBook.id);
   const loanedCopy = activeLoan
     ? stackCopies.find((c) => c.id === activeLoan.copyId)
     : undefined;
-  const unlockedLoanCount = loanedCopy
-    ? loanedCopy.notes.filter((n) => isNoteUnlocked(n.percent, pacing.percent)).length
-    : 0;
-  const loanDaysLeft = activeLoan ? getRemainingDays(activeLoan.dueAt) : null;
+
+  const sharedNotes = [
+    ...(loanedCopy?.notes.map((n) => ({
+      id: n.id,
+      percent: n.percent,
+      source: 'borrowed' as const,
+    })) ?? []),
+    ...bookClubNotes.map((n) => ({
+      id: n.id,
+      percent: n.percent,
+      source: 'club' as const,
+    })),
+  ].sort((a, b) => a.percent - b.percent);
+
+  const unreadSharedCount = sharedNotes.filter(
+    (n) => isNoteUnlocked(n.percent, pacing.percent) && !seenSet.has(n.id)
+  ).length;
+
+  const nextLockedShared = sharedNotes.find(
+    (n) => !isNoteUnlocked(n.percent, pacing.percent)
+  );
+  const nextUnlockDistance = nextLockedShared
+    ? formatDistanceToPercent(activeBook, nextLockedShared.percent)
+    : null;
 
   const progressMarkers: ProgressTrackMarker[] = [
     ...bookPins.map((p) => ({
       id: `own-${p.id}`,
       percent: p.percent,
       locked: false,
+      isNew: false,
       source: 'own' as const,
     })),
-    ...(loanedCopy?.notes.map((n) => ({
-      id: `loan-${n.id}`,
-      percent: n.percent,
-      locked: !isNoteUnlocked(n.percent, pacing.percent),
-      source: 'borrowed' as const,
-    })) ?? []),
+    ...sharedNotes.map((n) => {
+      const unlocked = isNoteUnlocked(n.percent, pacing.percent);
+      return {
+        id: `shared-${n.id}`,
+        percent: n.percent,
+        locked: !unlocked,
+        isNew: unlocked && !seenSet.has(n.id),
+        source: n.source,
+      };
+    }),
   ];
 
   const goPrev = () => {
@@ -144,6 +172,7 @@ export function ReadingRoom({
             percent={pacing.percent}
             canSwipe={readingBooks.length > 1}
             enterDirection={enterDirection}
+            borrowedBy={loanedCopy?.readerLabel}
             onSwipePrev={goPrev}
             onSwipeNext={goNext}
             onOpenFolio={() => onOpenBookFolio(activeBook.id)}
@@ -219,85 +248,21 @@ export function ReadingRoom({
         book={activeBook}
         percent={pacing.percent}
         markers={progressMarkers}
+        unreadCount={unreadSharedCount}
+        nextUnlockDistance={nextUnlockDistance}
+        onOpenTimeline={() => onOpenMarginTimeline(activeBook.id)}
       />
 
       <LibraryDueSlip
         book={activeBook}
         pacing={pacing}
+        activeLoan={activeLoan}
+        loanedCopy={loanedCopy}
         onUpdateDate={onUpdateDate}
         onPauseLoan={onPauseBook}
+        onRenewStackLoan={onRenewStackLoan}
+        onRequestReturnStackCopy={onRequestReturnStackCopy}
       />
-
-      {latestNote && (
-        <button
-          type="button"
-          className="last-note-card last-note-card--btn"
-          aria-label="Open book notes"
-          data-testid="last-note-card"
-          onClick={() => onOpenBookFolio(activeBook.id)}
-        >
-          <div className="last-note-card__top">
-            <span className="last-note-card__label">
-              Last {latestNote.kind === 'quote' ? 'quote' : 'note'}
-              {bookPins.length > 1 ? ` · All ${bookPins.length} ›` : ' ›'}
-            </span>
-            <span className="last-note-card__page tabular-nums">
-              {formatPinAnchor(activeBook, latestNote)}
-            </span>
-          </div>
-          <p className="last-note-card__text">{latestNote.text}</p>
-        </button>
-      )}
-
-      {loanedCopy && (
-        <button
-          type="button"
-          className="club-bridge-btn"
-          onClick={() => onOpenBookFolio(activeBook.id)}
-          data-testid="stack-loan-bridge"
-        >
-          <span className="club-bridge-btn__left">
-            <span className="club-bridge-btn__name">
-              Borrowed copy · {loanedCopy.readerLabel}
-            </span>
-            <span className="club-bridge-btn__meta tabular-nums">
-              {unlockedLoanCount} of {loanedCopy.notes.length} notes unlocked
-              {loanDaysLeft !== null &&
-                ` · ${loanDaysLeft <= 0 ? 'due today' : `${loanDaysLeft}d left`}`}
-            </span>
-          </span>
-          <span className="club-bridge-btn__right">
-            <span>Read</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 18l6-6-6-6" />
-            </svg>
-          </span>
-        </button>
-      )}
-
-      {matchingClub && (
-        <button
-          type="button"
-          className="club-bridge-btn"
-          onClick={onOpenClubs}
-          data-testid="club-bridge-pill"
-        >
-          <span className="club-bridge-btn__left">
-            <span className="club-bridge-btn__name">{matchingClub.name}</span>
-            <span className="club-bridge-btn__meta tabular-nums">
-              {bookClubNotes.length > 0
-                ? `${unlockedClubCount} of ${bookClubNotes.length} notes unlocked`
-                : `${matchingClub.memberCount} ${matchingClub.memberCount === 1 ? 'member' : 'members'}`}
-            </span>
-          </span>
-          <span className="club-bridge-btn__right">
-            <span>View</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 18l6-6-6-6" />
-            </svg>
-          </span>
-        </button>
-      )}
     </div>
   );
 }

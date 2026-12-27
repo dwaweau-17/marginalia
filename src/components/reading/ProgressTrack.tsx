@@ -5,18 +5,29 @@ export interface ProgressTrackMarker {
   id: string;
   percent: number;
   locked?: boolean;
-  source?: 'own' | 'borrowed';
+  isNew?: boolean;
+  source: 'own' | 'borrowed' | 'club';
 }
 
 interface ProgressTrackProps {
   book: Book;
   percent: number;
   markers?: ProgressTrackMarker[];
+  unreadCount?: number;
+  nextUnlockDistance?: string | null;
+  onOpenTimeline?: () => void;
 }
 
 const QUARTILES = [25, 50, 75];
 
-export function ProgressTrack({ book, percent, markers = [] }: ProgressTrackProps) {
+export function ProgressTrack({
+  book,
+  percent,
+  markers = [],
+  unreadCount = 0,
+  nextUnlockDistance = null,
+  onOpenTimeline,
+}: ProgressTrackProps) {
   const format = getBookFormat(book);
   const clampedPercent = Math.max(0, Math.min(100, percent));
   const total = format === 'percent' ? 100 : Math.max(1, book.totalPages);
@@ -47,6 +58,21 @@ export function ProgressTrack({ book, percent, markers = [] }: ProgressTrackProp
           ? `${remaining}% left`
           : `${remaining} ${remaining === 1 ? 'page' : 'pages'} left`;
 
+  const leftCaption =
+    unreadCount > 0 ? (
+      <span className="progress-block__unlock-callout">
+        {unreadCount} {unreadCount === 1 ? 'new note' : 'new notes'} unlocked
+      </span>
+    ) : nextUnlockDistance ? (
+      <span className="progress-block__next-unlock">
+        Next note in {nextUnlockDistance}
+      </span>
+    ) : (
+      <span>{remainingLabel}</span>
+    );
+
+  const unlockedTotal = markers.filter((m) => !m.locked).length;
+
   const ariaLabel =
     format === 'audio'
       ? `${formatDuration(book.currentPage)} of ${formatDuration(book.totalPages)}`
@@ -54,60 +80,89 @@ export function ProgressTrack({ book, percent, markers = [] }: ProgressTrackProp
         ? `${clampedPercent}%`
         : `Page ${book.currentPage} of ${book.totalPages}`;
 
-  return (
-    <section className="progress-block" aria-label="Reading progress">
+  const content = (
+    <>
       <div className="progress-block__header">
         <div className="progress-block__pages tabular-nums" data-testid="progress-pages">
           {primaryReadout}
         </div>
-        <div className="progress-block__percent tabular-nums" data-testid="progress-percent">
-          {clampedPercent}%
+        <div className="progress-block__right-meta tabular-nums">
+          {unreadCount > 0 && (
+            <span
+              className="progress-new-pill"
+              data-testid="unread-unlock-badge"
+            >
+              {unreadCount} new
+            </span>
+          )}
+          <span className="progress-block__percent" data-testid="progress-percent">
+            {clampedPercent}%
+          </span>
         </div>
       </div>
 
       <div
-        className="progress-track"
+        className="progress-track-stage"
         role="progressbar"
         aria-valuenow={format === 'percent' ? clampedPercent : book.currentPage}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-label={ariaLabel}
       >
-        <div
-          className="progress-track__fill"
-          style={{ width: `${clampedPercent}%` }}
-        />
-        <div className="progress-track__notches" aria-hidden="true">
-          {QUARTILES.map((mark) => {
-            const isPassed = clampedPercent >= mark;
-            return (
-              <span
-                key={mark}
-                className={`progress-track__notch ${
-                  isPassed ? '' : 'progress-track__notch--ahead'
-                }`}
-                style={{ left: `${mark}%` }}
-                title={`${mark}%`}
-              />
-            );
-          })}
+        <div className="progress-track">
+          <div
+            className="progress-track__fill"
+            style={{ width: `${clampedPercent}%` }}
+          />
+          <div className="progress-track__notches" aria-hidden="true">
+            {QUARTILES.map((mark) => {
+              const isPassed = clampedPercent >= mark;
+              return (
+                <span
+                  key={mark}
+                  className={`progress-track__notch ${
+                    isPassed ? '' : 'progress-track__notch--ahead'
+                  }`}
+                  style={{ left: `${mark}%` }}
+                />
+              );
+            })}
+          </div>
         </div>
+
         {markers.length > 0 && (
-          <div className="progress-track__markers" aria-hidden="true">
+          <div className="progress-track__symbols" aria-hidden="true">
             {markers.map((m) => {
-              const left = Math.max(2, Math.min(98, m.percent));
+              const left = Math.max(3, Math.min(97, m.percent));
+              const stateClass = m.locked
+                ? 'progress-symbol--locked'
+                : m.isNew
+                  ? 'progress-symbol--new'
+                  : m.source === 'own'
+                    ? 'progress-symbol--own'
+                    : 'progress-symbol--shared';
+
               return (
                 <span
                   key={m.id}
-                  className={`progress-track__marker ${
-                    m.locked
-                      ? 'progress-track__marker--locked'
-                      : m.source === 'borrowed'
-                        ? 'progress-track__marker--borrowed'
-                        : 'progress-track__marker--own'
-                  }`}
+                  className={`progress-symbol ${stateClass}`}
                   style={{ left: `${left}%` }}
-                />
+                >
+                  {m.locked ? (
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="4" y="11" width="16" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  ) : m.source === 'own' ? (
+                    <svg width="8" height="9" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M5 3h14v18l-7-4.5L5 21V3Z" />
+                    </svg>
+                  ) : (
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4V5Z" />
+                    </svg>
+                  )}
+                </span>
               );
             })}
           </div>
@@ -115,8 +170,39 @@ export function ProgressTrack({ book, percent, markers = [] }: ProgressTrackProp
       </div>
 
       <div className="progress-block__caption tabular-nums">
-        <span>{remainingLabel}</span>
+        {leftCaption}
+        {onOpenTimeline && (
+          <span className="progress-block__cta">
+            {unreadCount > 0
+              ? 'Read ›'
+              : markers.length > 0
+                ? `Margins (${unlockedTotal}/${markers.length}) ›`
+                : 'Margins ›'}
+          </span>
+        )}
       </div>
+    </>
+  );
+
+  if (onOpenTimeline) {
+    return (
+      <button
+        type="button"
+        className={`progress-block progress-block--interactive ${
+          unreadCount > 0 ? 'progress-block--has-unread' : ''
+        }`}
+        onClick={onOpenTimeline}
+        aria-label={`Open margins timeline for ${book.title}`}
+        data-testid="progress-timeline-trigger"
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <section className="progress-block" aria-label="Reading progress">
+      {content}
     </section>
   );
 }

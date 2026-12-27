@@ -172,8 +172,12 @@ export interface MarginaliaState {
   clubNotes: ClubNote[];
   shelves: UserShelf[];
   stackLoans: StackLoan[];
-  /** Quiet margin marks left by the user on borrowed Stack notes (keyed by StackNote.id) */
+  /** Quiet margin marks (legacy, kept optional for v5 storage compatibility) */
   stackNoteMarks?: Record<string, MarginMarkKind>;
+  /** Emoji reactions on shared/club notes (private to lender on Stacks copies; shared in clubs) */
+  noteReactions?: Record<string, string[]>;
+  /** Shared/club note IDs the reader has already viewed after unlocking */
+  seenUnlockedNoteIds?: string[];
   /** Anonymous readerIds the user privately marked "I'd read another copy by this reader" */
   appreciatedReaders?: Record<string, { lastBookTitle: string; savedAt: string }>;
   /** Optional mood tags the user contributed upon returning a copy (keyed by StackCopy.id) */

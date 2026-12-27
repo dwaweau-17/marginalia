@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Book, BookStatus, RoomId, StackCopy } from './types/marginalia';
 import { useMarginaliaStore } from './hooks/useMarginaliaStore';
 import { parseBackupState } from './utils/storage';
-import { formatPosition, toLocalDateISO } from './utils/pacing';
+import { formatPosition, isNoteUnlocked, toLocalDateISO } from './utils/pacing';
 import type { CatalogBook } from './utils/catalog';
 import {
   findMatchingStackCopies,
@@ -22,6 +22,7 @@ import { AddBookTray } from './components/trays/AddBookTray';
 import { EditBookTray } from './components/trays/EditBookTray';
 import { CreateClubTray } from './components/trays/CreateClubTray';
 import { BookFolioTray } from './components/trays/BookFolioTray';
+import { MarginTimelineTray } from './components/trays/MarginTimelineTray';
 import { AllNotesTray } from './components/trays/AllNotesTray';
 import { FinishBookTray } from './components/trays/FinishBookTray';
 import { CatalogBookInfoTray } from './components/trays/CatalogBookInfoTray';
@@ -37,6 +38,7 @@ type ActiveTray =
   | 'edit-book'
   | 'create-club'
   | 'folio'
+  | 'timeline'
   | 'all-notes'
   | 'finish-book'
   | 'catalog-info'
@@ -83,7 +85,8 @@ export default function App() {
     addClub,
     checkoutStackCopy,
     renewStackLoan,
-    toggleStackNoteMark,
+    toggleNoteReaction,
+    markUnlockedNotesSeen,
     returnStackCopyWithFeedback,
     updateOwnerName,
     importState,
@@ -99,6 +102,7 @@ export default function App() {
   const [previewCatalogBook, setPreviewCatalogBook] = useState<CatalogBook | null>(null);
   const [shelfPickerCtx, setShelfPickerCtx] = useState<ShelfPickerContext | null>(null);
   const [targetBookId, setTargetBookId] = useState<string | null>(null);
+  const [timelineFocusNoteId, setTimelineFocusNoteId] = useState<string | null>(null);
   const [pinPresetPercent, setPinPresetPercent] = useState<number | undefined>(undefined);
   const [finishedBookId, setFinishedBookId] = useState<string | null>(null);
   const [verifyLengthBookId, setVerifyLengthBookId] = useState<string | null>(null);
@@ -130,7 +134,8 @@ export default function App() {
     });
   }, [state.returnedCopyMoods]);
 
-  const stackNoteMarks = state.stackNoteMarks ?? {};
+  const noteReactions = state.noteReactions ?? {};
+  const seenUnlockedNoteIds = state.seenUnlockedNoteIds ?? [];
   const appreciatedReaders = state.appreciatedReaders ?? {};
 
   const openTray = useCallback(
@@ -178,6 +183,15 @@ export default function App() {
     (bookId: string) => {
       setTargetBookId(bookId);
       openTray('folio');
+    },
+    [openTray]
+  );
+
+  const openMarginTimeline = useCallback(
+    (bookId: string, opts?: { focusNoteId?: string; pushCurrent?: boolean }) => {
+      setTargetBookId(bookId);
+      setTimelineFocusNoteId(opts?.focusNoteId ?? null);
+      openTray('timeline', { pushCurrent: opts?.pushCurrent });
     },
     [openTray]
   );
@@ -461,6 +475,9 @@ export default function App() {
   const folioLoanedCopy = folioActiveLoan
     ? liveStackCopies.find((c) => c.id === folioActiveLoan.copyId)
     : undefined;
+  const folioClub = focusedBook
+    ? state.clubs.find((c) => c.bookId === focusedBook.id)
+    : undefined;
   const folioAvailableCopies =
     focusedBook && !folioActiveLoan
       ? findMatchingStackCopies(focusedBook, liveStackCopies).filter(
@@ -538,6 +555,7 @@ export default function App() {
               clubNotes={state.clubNotes}
               stackLoans={state.stackLoans}
               stackCopies={liveStackCopies}
+              seenUnlockedNoteIds={seenUnlockedNoteIds}
               onSelectBook={selectBook}
               onUpdateDate={updateBookDate}
               onPauseBook={(bookId) => {
@@ -550,10 +568,12 @@ export default function App() {
                 }
               }}
               onOpenBookFolio={openBookFolio}
-              onOpenClubs={() => navigateRoom('clubs')}
+              onOpenMarginTimeline={(bookId) => openMarginTimeline(bookId)}
               onOpenLogSession={() => openTray('log')}
               onOpenPinPage={() => activeBook && openPinForBook(activeBook.id)}
               onOpenAddBook={() => openAddBookTray(undefined, null, 'reading')}
+              onRenewStackLoan={handleRenewLoan}
+              onRequestReturnStackCopy={handleRequestReturnCopy}
             />
           }
           books={
@@ -635,7 +655,7 @@ export default function App() {
               clubNotes={state.clubNotes}
               stackCopies={liveStackCopies}
               stackLoans={state.stackLoans}
-              stackNoteMarks={stackNoteMarks}
+              noteReactions={noteReactions}
               appreciatedReaders={appreciatedReaders}
               onOpenBook={(bookId) => {
                 const target = state.books.find((b) => b.id === bookId);
@@ -646,12 +666,12 @@ export default function App() {
                 }
                 navigateRoom('reading');
               }}
-              onOpenBookFolio={openBookFolio}
+              onOpenMarginTimeline={(bookId) => openMarginTimeline(bookId)}
               onOpenCreateClub={() => openTray('create-club')}
               onCheckoutStackCopy={handleCheckoutCopy}
               onRenewStackLoan={handleRenewLoan}
               onRequestReturnStackCopy={handleRequestReturnCopy}
-              onToggleStackNoteMark={toggleStackNoteMark}
+              onToggleReaction={toggleNoteReaction}
             />
           }
           search={
@@ -685,17 +705,55 @@ export default function App() {
           onClose={closeTray}
           onSave={(payload) => {
             const target = state.books.find((b) => b.id === payload.bookId);
-            const { reachedEnd } = logSession(payload);
+            const { reachedEnd, prevPercent, nextPercent } = logSession(payload);
             if (reachedEnd && target) {
               setFinishedBookId(target.id);
               setActiveTray('finish-book');
               return true;
             }
             if (target) {
-              const displayBook = payload.overrideFormat
-                ? { ...target, format: payload.overrideFormat }
-                : target;
-              showToast(`Saved · ${formatPosition(displayBook, payload.toPage)}`);
+              // Detect any borrowed-copy or club notes that JUST crossed their unlock threshold
+              const bookLoan = state.stackLoans.find((l) => l.bookId === target.id);
+              const bookCopy = bookLoan
+                ? liveStackCopies.find((c) => c.id === bookLoan.copyId)
+                : undefined;
+              const bookClub = state.clubs.find((c) => c.bookId === target.id);
+              const matchingClubNotes = bookClub
+                ? state.clubNotes.filter(
+                    (n) =>
+                      (n.clubId ? n.clubId === bookClub.id : n.bookId === bookClub.bookId) &&
+                      n.bookId === target.id
+                  )
+                : [];
+              const newlyUnlocked = [
+                ...(bookCopy?.notes ?? []),
+                ...matchingClubNotes,
+              ]
+                .filter(
+                  (n) =>
+                    !isNoteUnlocked(n.percent, prevPercent) &&
+                    isNoteUnlocked(n.percent, nextPercent)
+                )
+                .sort((a, b) => a.percent - b.percent);
+
+              if (newlyUnlocked.length > 0) {
+                const firstId = newlyUnlocked[0].id;
+                showToast(
+                  newlyUnlocked.length === 1
+                    ? '1 margin note unlocked'
+                    : `${newlyUnlocked.length} margin notes unlocked`,
+                  {
+                    label: 'Read',
+                    onClick: () =>
+                      openMarginTimeline(target.id, { focusNoteId: firstId }),
+                  }
+                );
+              } else {
+                const displayBook = payload.overrideFormat
+                  ? { ...target, format: payload.overrideFormat }
+                  : target;
+                showToast(`Saved · ${formatPosition(displayBook, payload.toPage)}`);
+              }
             }
             return false;
           }}
@@ -860,17 +918,17 @@ export default function App() {
           pins={state.pins}
           sessions={state.sessions}
           shelves={state.shelves}
+          club={folioClub}
+          clubNotes={state.clubNotes}
           activeLoan={folioActiveLoan}
           loanedCopy={folioLoanedCopy}
           availableCopies={folioAvailableCopies}
-          stackNoteMarks={stackNoteMarks}
+          seenUnlockedNoteIds={seenUnlockedNoteIds}
           appreciatedReaders={appreciatedReaders}
           onClose={closeTray}
-          onPinNote={(bookId, presetPct) => {
-            setTargetBookId(bookId);
-            setPinPresetPercent(presetPct);
-            openTray('pin', { pushCurrent: true });
-          }}
+          onOpenMargins={(bookId) =>
+            openMarginTimeline(bookId, { pushCurrent: true })
+          }
           onEditBook={(bookId) => {
             setTargetBookId(bookId);
             openTray('edit-book', { pushCurrent: true });
@@ -898,6 +956,34 @@ export default function App() {
             dismissAllTrays();
             navigateRoom('reading');
           }}
+          onUpdateFinalImpression={(bookId, text) => {
+            updateFinalImpression(bookId, text);
+            showToast('Closing thought saved');
+          }}
+          onCheckoutStackCopy={handleCheckoutCopy}
+          onRenewStackLoan={handleRenewLoan}
+          onRequestReturnStackCopy={handleRequestReturnCopy}
+        />
+
+        <MarginTimelineTray
+          isOpen={activeTray === 'timeline'}
+          book={focusedBook}
+          pins={state.pins}
+          club={folioClub}
+          clubNotes={state.clubNotes}
+          activeLoan={folioActiveLoan}
+          loanedCopy={folioLoanedCopy}
+          noteReactions={noteReactions}
+          seenUnlockedNoteIds={seenUnlockedNoteIds}
+          initialFocusNoteId={timelineFocusNoteId}
+          onClose={closeTray}
+          onMarkNotesSeen={markUnlockedNotesSeen}
+          onToggleReaction={toggleNoteReaction}
+          onPinNote={(bookId, presetPct) => {
+            setTargetBookId(bookId);
+            setPinPresetPercent(presetPct);
+            openTray('pin', { pushCurrent: true });
+          }}
           onEditPin={(pinId, updates) => {
             editPin(pinId, updates);
             showToast('Note updated');
@@ -906,14 +992,8 @@ export default function App() {
             deletePin(pinId);
             showToast('Note removed');
           }}
-          onUpdateFinalImpression={(bookId, text) => {
-            updateFinalImpression(bookId, text);
-            showToast('Closing thought saved');
-          }}
-          onCheckoutStackCopy={handleCheckoutCopy}
           onRenewStackLoan={handleRenewLoan}
           onRequestReturnStackCopy={handleRequestReturnCopy}
-          onToggleStackNoteMark={toggleStackNoteMark}
         />
 
         <VerifyLengthTray
@@ -979,8 +1059,7 @@ export default function App() {
             }
           }}
           onOpenFolio={(bookId) => {
-            setTargetBookId(bookId);
-            setActiveTray('folio');
+            openMarginTimeline(bookId);
           }}
         />
 

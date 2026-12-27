@@ -1,41 +1,120 @@
 import { useState } from 'react';
-import type { Book } from '../../types/marginalia';
+import type { Book, StackCopy, StackLoan } from '../../types/marginalia';
 import {
   addDaysFromToday,
+  formatDueStamp,
   formatDuration,
+  getRemainingDays,
   type PacingInfo,
 } from '../../utils/pacing';
 
 interface LibraryDueSlipProps {
   book: Book;
   pacing: PacingInfo;
+  activeLoan?: StackLoan;
+  loanedCopy?: StackCopy;
   onUpdateDate: (bookId: string, newDate: string) => void;
   onPauseLoan: (bookId: string) => void;
+  onRenewStackLoan?: (copyId: string) => void;
+  onRequestReturnStackCopy?: (copy: StackCopy) => void;
 }
 
 export function LibraryDueSlip({
   book,
   pacing,
+  activeLoan,
+  loanedCopy,
   onUpdateDate,
   onPauseLoan,
+  onRenewStackLoan,
+  onRequestReturnStackCopy,
 }: LibraryDueSlipProps) {
   const [isEditingDate, setIsEditingDate] = useState(false);
 
-  if (!pacing.activeDateIso || !pacing.dueTier || pacing.remainingDays === null) {
+  const hasBookDate = Boolean(
+    pacing.activeDateIso && pacing.dueTier && pacing.remainingDays !== null
+  );
+  const hasBorrowedCopy = Boolean(activeLoan && loanedCopy);
+
+  if (!hasBookDate && !hasBorrowedCopy) {
     return null;
+  }
+
+  const loanDaysLeft = activeLoan ? getRemainingDays(activeLoan.dueAt) : null;
+  const loanDueStamp = activeLoan ? formatDueStamp(activeLoan.dueAt) : null;
+  const loanDaysText =
+    loanDaysLeft === null
+      ? ''
+      : loanDaysLeft < 0
+        ? `${Math.abs(loanDaysLeft)}d overdue`
+        : loanDaysLeft === 0
+          ? 'Due today'
+          : loanDaysLeft === 1
+            ? '1 day left'
+            : `${loanDaysLeft} days left`;
+
+  // Pure Borrowed Stacks Copy slip (reuses the same tactile slip slot cleanly)
+  if (!hasBookDate && activeLoan && loanedCopy) {
+    return (
+      <section
+        className="due-slip due-slip--blue"
+        data-testid="borrowed-copy-slip"
+        aria-label={`Borrowed annotated copy marked by ${loanedCopy.readerLabel}`}
+      >
+        <div className="due-slip__top">
+          <div className="due-slip__stamp-group">
+            <span className="due-slip__eyebrow">Borrowed copy · Return by</span>
+            <span className="due-slip__date-stamp tabular-nums">
+              {loanDueStamp}
+            </span>
+          </div>
+
+          <div className="due-slip__pacing">
+            <div className="due-slip__target" style={{ fontSize: '0.94rem' }}>
+              {loanedCopy.readerLabel}
+            </div>
+            <span className="due-slip__sub tabular-nums">{loanDaysText}</span>
+          </div>
+        </div>
+
+        <div className="due-slip__bottom">
+          <span className="due-slip__sub">Annotated copy from The Stacks</span>
+          <div className="loan-header-actions">
+            {onRenewStackLoan && (
+              <button
+                type="button"
+                className="due-slip__edit-btn"
+                onClick={() => onRenewStackLoan(loanedCopy.id)}
+              >
+                Renew +14d
+              </button>
+            )}
+            {onRequestReturnStackCopy && (
+              <button
+                type="button"
+                className="due-slip__edit-btn"
+                onClick={() => onRequestReturnStackCopy(loanedCopy)}
+              >
+                Return
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+    );
   }
 
   const isLibrary = pacing.isLibraryDue;
   const daysLabel = isLibrary
-    ? pacing.remainingDays < 0
-      ? `${Math.abs(pacing.remainingDays)} ${Math.abs(pacing.remainingDays) === 1 ? 'day' : 'days'} overdue`
+    ? pacing.remainingDays! < 0
+      ? `${Math.abs(pacing.remainingDays!)} ${Math.abs(pacing.remainingDays!) === 1 ? 'day' : 'days'} overdue`
       : pacing.remainingDays === 0
         ? 'Due today'
         : pacing.remainingDays === 1
           ? 'Due tomorrow'
           : `Due in ${pacing.remainingDays} days`
-    : pacing.remainingDays < 0
-      ? `${Math.abs(pacing.remainingDays)} ${Math.abs(pacing.remainingDays) === 1 ? 'day' : 'days'} past goal`
+    : pacing.remainingDays! < 0
+      ? `${Math.abs(pacing.remainingDays!)} ${Math.abs(pacing.remainingDays!) === 1 ? 'day' : 'days'} past goal`
       : pacing.remainingDays === 0
         ? 'Target is today'
         : pacing.remainingDays === 1
@@ -123,7 +202,7 @@ export function LibraryDueSlip({
               type="date"
               className="due-slip__date-input tabular-nums"
               aria-label={isLibrary ? 'Library due date' : 'Read-by date'}
-              value={pacing.activeDateIso}
+              value={pacing.activeDateIso!}
               onClick={(e) => {
                 try {
                   e.currentTarget.showPicker?.();
@@ -181,6 +260,36 @@ export function LibraryDueSlip({
                 }}
               >
                 Remove date
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Dual-purpose strip when book ALSO has a borrowed Stacks copy */}
+      {activeLoan && loanedCopy && (
+        <div className="due-slip__loan-row">
+          <span className="due-slip__sub tabular-nums">
+            Borrowed margins · {loanedCopy.readerLabel}
+            {loanDaysText ? ` · ${loanDaysText}` : ''}
+          </span>
+          <div className="loan-header-actions">
+            {onRenewStackLoan && (
+              <button
+                type="button"
+                className="due-slip__edit-btn"
+                onClick={() => onRenewStackLoan(loanedCopy.id)}
+              >
+                +14d
+              </button>
+            )}
+            {onRequestReturnStackCopy && (
+              <button
+                type="button"
+                className="due-slip__edit-btn"
+                onClick={() => onRequestReturnStackCopy(loanedCopy)}
+              >
+                Return
               </button>
             )}
           </div>

@@ -48,6 +48,42 @@ export function isNoteUnlocked(notePercent: number, userPercent: number): boolea
   return notePercent <= Math.max(0, Math.min(100, userPercent));
 }
 
+/** Exact minimum position where computePercent(pos, total) >= targetPercent */
+export function positionForPercent(totalUnits: number, targetPercent: number): number {
+  const safeTotal = Math.max(1, Math.round(totalUnits));
+  const clampedTarget = Math.max(0, Math.min(100, Math.round(targetPercent)));
+  if (clampedTarget <= 0) return 0;
+  let candidate = Math.max(
+    1,
+    Math.min(safeTotal, Math.ceil(((clampedTarget - 0.5) / 100) * safeTotal))
+  );
+  while (candidate > 0 && computePercent(candidate - 1, safeTotal) >= clampedTarget) {
+    candidate -= 1;
+  }
+  while (candidate < safeTotal && computePercent(candidate, safeTotal) < clampedTarget) {
+    candidate += 1;
+  }
+  return candidate;
+}
+
+/** Formats how far away a locked note at targetPercent is from current reading position */
+export function formatDistanceToPercent(
+  book: Pick<Book, 'format' | 'provenance' | 'currentPage' | 'totalPages'>,
+  targetPercent: number
+): string {
+  const fmt = getBookFormat(book);
+  if (fmt === 'percent') {
+    const diff = Math.max(1, Math.round(targetPercent) - Math.round(book.currentPage));
+    return `${diff}%`;
+  }
+  const unlockPos = positionForPercent(book.totalPages, targetPercent);
+  const diff = Math.max(1, unlockPos - Math.round(book.currentPage));
+  if (fmt === 'audio') {
+    return formatDuration(diff);
+  }
+  return `${diff} ${diff === 1 ? 'page' : 'pages'}`;
+}
+
 /** Formats minutes into clean human duration: e.g. 45m, 1h 20m, 11h */
 export function formatDuration(totalMinutes: number): string {
   const safe = Math.max(0, Math.round(totalMinutes));

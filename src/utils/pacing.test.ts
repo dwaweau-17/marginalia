@@ -6,6 +6,7 @@ import {
   computePercent,
   dateInputToIso,
   formatDuration,
+  formatDistanceToPercent,
   formatPinAnchor,
   formatPosition,
   formatReadingDate,
@@ -13,6 +14,7 @@ import {
   isNoteUnlocked,
   isoToDateInput,
   normalizeBookKey,
+  positionForPercent,
   reconcilePinsForBookEdit,
 } from './pacing';
 
@@ -192,5 +194,31 @@ describe('pacing & progress anchor invariants', () => {
     expect(iso).toBeDefined();
     expect(isoToDateInput(iso)).toBe('2026-12-15');
     expect(formatReadingDate(iso!)).toMatch(/Dec 15/);
+  });
+
+  it('computes exact unlock page and distance to next locked note', () => {
+    // For a 644-page book (Malice), 39% unlocks at exact page 248 (248/644 = 38.51% -> 39%)
+    const unlockPage = positionForPercent(644, 39);
+    expect(computePercent(unlockPage, 644)).toBeGreaterThanOrEqual(39);
+    expect(computePercent(unlockPage - 1, 644)).toBeLessThan(39);
+
+    expect(
+      formatDistanceToPercent(
+        { format: 'pages', totalPages: 644, currentPage: unlockPage - 18 },
+        39
+      )
+    ).toBe('18 pages');
+    expect(
+      formatDistanceToPercent(
+        { format: 'pages', totalPages: 644, currentPage: unlockPage - 1 },
+        39
+      )
+    ).toBe('1 page');
+    expect(
+      formatDistanceToPercent(
+        { format: 'percent', totalPages: 100, currentPage: 32 },
+        39
+      )
+    ).toBe('7%');
   });
 });

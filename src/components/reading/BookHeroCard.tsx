@@ -15,6 +15,7 @@ interface BookHeroCardProps {
   percent: number;
   canSwipe: boolean;
   enterDirection: 'next' | 'prev' | null;
+  borrowedBy?: string;
   onSwipePrev: () => void;
   onSwipeNext: () => void;
   onOpenFolio?: () => void;
@@ -25,6 +26,7 @@ export function BookHeroCard({
   percent,
   canSwipe,
   enterDirection,
+  borrowedBy,
   onSwipePrev,
   onSwipeNext,
   onOpenFolio,
@@ -183,7 +185,20 @@ export function BookHeroCard({
               </>
             )}
 
-            <div className="book-hero__spine" aria-hidden="true" />
+            {borrowedBy && (
+              <span
+                className="book-hero__borrowed-badge"
+                title={`Borrowed annotated copy by ${borrowedBy}`}
+                aria-label={`Borrowed copy marked by ${borrowedBy}`}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+                <span>{borrowedBy}</span>
+              </span>
+            )}
+
             {!showArtCover && <div className="book-hero__frame" aria-hidden="true" />}
 
             {!showArtCover ? (

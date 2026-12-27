@@ -181,26 +181,45 @@ export function useMarginaliaStore() {
     }));
   }, []);
 
-  const logSession = useCallback((input: LogSessionInput): { reachedEnd: boolean } => {
-    const now = new Date().toISOString();
-    let didReachEnd = false;
-
-    setState((prev) => {
-      const targetBook = prev.books.find((b) => b.id === input.bookId);
-      if (!targetBook) return prev;
-
-      const prevFormat = getBookFormat(targetBook);
-      const nextFormat = input.overrideFormat ?? prevFormat;
-      const total =
-        nextFormat === 'percent'
+  const logSession = useCallback(
+    (
+      input: LogSessionInput
+    ): { reachedEnd: boolean; prevPercent: number; nextPercent: number } => {
+      const now = new Date().toISOString();
+      const snapshotBook = stateRef.current.books.find((b) => b.id === input.bookId);
+      const snapPrevFormat = snapshotBook ? getBookFormat(snapshotBook) : 'pages';
+      const snapNextFormat = input.overrideFormat ?? snapPrevFormat;
+      const snapPrevTotal =
+        snapPrevFormat === 'percent' ? 100 : Math.max(1, snapshotBook?.totalPages ?? 1);
+      const snapNextTotal =
+        snapNextFormat === 'percent'
           ? 100
-          : Math.max(1, Math.round(input.overrideTotalPages ?? targetBook.totalPages));
-      const clampedTo = Math.max(0, Math.min(total, Math.round(input.toPage)));
-      const fromPage =
-        prevFormat === nextFormat ? Math.min(targetBook.currentPage, clampedTo) : 0;
-      const trimmedNote = input.noteText?.trim() || undefined;
-      const reachedEnd = clampedTo >= total;
-      didReachEnd = reachedEnd;
+          : Math.max(
+              1,
+              Math.round(input.overrideTotalPages ?? snapshotBook?.totalPages ?? 1)
+            );
+      const snapClampedTo = Math.max(0, Math.min(snapNextTotal, Math.round(input.toPage)));
+      const prevPercent = snapshotBook
+        ? computePercent(snapshotBook.currentPage, snapPrevTotal)
+        : 0;
+      const nextPercent = computePercent(snapClampedTo, snapNextTotal);
+      const didReachEnd = Boolean(snapshotBook) && snapClampedTo >= snapNextTotal;
+
+      setState((prev) => {
+        const targetBook = prev.books.find((b) => b.id === input.bookId);
+        if (!targetBook) return prev;
+
+        const prevFormat = getBookFormat(targetBook);
+        const nextFormat = input.overrideFormat ?? prevFormat;
+        const total =
+          nextFormat === 'percent'
+            ? 100
+            : Math.max(1, Math.round(input.overrideTotalPages ?? targetBook.totalPages));
+        const clampedTo = Math.max(0, Math.min(total, Math.round(input.toPage)));
+        const fromPage =
+          prevFormat === nextFormat ? Math.min(targetBook.currentPage, clampedTo) : 0;
+        const trimmedNote = input.noteText?.trim() || undefined;
+        const reachedEnd = clampedTo >= total;
 
       const lengthChanged =
         input.overrideFormat !== undefined || input.overrideTotalPages !== undefined;
@@ -275,8 +294,14 @@ export function useMarginaliaStore() {
       };
     });
 
-    return { reachedEnd: didReachEnd };
-  }, []);
+      return {
+        reachedEnd: didReachEnd,
+        prevPercent,
+        nextPercent,
+      };
+    },
+    []
+  );
 
   const pinPage = useCallback((input: PinPageInput) => {
     const trimmed = input.text.trim();
@@ -925,6 +950,43 @@ export function useMarginaliaStore() {
     }));
   }, []);
 
+  const toggleNoteReaction = useCallback((noteId: string, emoji: string) => {
+    setState((prev) => {
+      const currentMap = prev.noteReactions ?? {};
+      const existing = currentMap[noteId] ?? [];
+      const hasEmoji = existing.includes(emoji);
+      const nextList = hasEmoji
+        ? existing.filter((e) => e !== emoji)
+        : [...existing, emoji];
+      const nextMap = { ...currentMap };
+      if (nextList.length === 0) {
+        delete nextMap[noteId];
+      } else {
+        nextMap[noteId] = nextList;
+      }
+      return { ...prev, noteReactions: nextMap };
+    });
+  }, []);
+
+  const markUnlockedNotesSeen = useCallback((noteIds: string[]) => {
+    if (noteIds.length === 0) return;
+    setState((prev) => {
+      const existing = new Set(prev.seenUnlockedNoteIds ?? []);
+      let changed = false;
+      for (const id of noteIds) {
+        if (!existing.has(id)) {
+          existing.add(id);
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      return {
+        ...prev,
+        seenUnlockedNoteIds: Array.from(existing),
+      };
+    });
+  }, []);
+
   const toggleStackNoteMark = useCallback((noteId: string, mark: MarginMarkKind) => {
     setState((prev) => {
       const current = prev.stackNoteMarks ?? {};
@@ -1013,6 +1075,8 @@ export function useMarginaliaStore() {
     addClub,
     checkoutStackCopy,
     renewStackLoan,
+    toggleNoteReaction,
+    markUnlockedNotesSeen,
     toggleStackNoteMark,
     returnStackCopyWithFeedback,
     updateOwnerName,
