@@ -28,7 +28,6 @@ interface ReadingRoomProps {
   onSelectBook: (bookId: string) => void;
   onUpdateDate: (bookId: string, nextDate: string) => void;
   onPauseBook: (bookId: string) => void;
-  onOpenEditBook: () => void;
   onOpenBookFolio: (bookId: string) => void;
   onOpenClubs: () => void;
   onOpenLogSession: () => void;
@@ -47,7 +46,6 @@ export function ReadingRoom({
   onSelectBook,
   onUpdateDate,
   onPauseBook,
-  onOpenEditBook,
   onOpenBookFolio,
   onOpenClubs,
   onOpenLogSession,
@@ -148,7 +146,6 @@ export function ReadingRoom({
             enterDirection={enterDirection}
             onSwipePrev={goPrev}
             onSwipeNext={goNext}
-            onEdit={onOpenEditBook}
             onOpenFolio={() => onOpenBookFolio(activeBook.id)}
           />
         </div>

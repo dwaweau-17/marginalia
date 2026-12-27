@@ -9,6 +9,7 @@ import type {
   UserShelf,
 } from '../../types/marginalia';
 import type { EditPinInput } from '../../hooks/useMarginaliaStore';
+import { fetchBookMetadata, type BookMetadata } from '../../utils/catalog';
 import {
   computePacing,
   formatPinAnchor,
@@ -47,7 +48,6 @@ interface BookFolioTrayProps {
   onClose: () => void;
   onPinNote: (bookId: string, presetPercent?: number) => void;
   onEditBook: (bookId: string) => void;
-  onOpenBookInfo: (bookId: string) => void;
   onManageShelves: (bookId: string) => void;
   onStartOrResume: (bookId: string) => void;
   onStartReread: (bookId: string) => void;
@@ -61,7 +61,7 @@ interface BookFolioTrayProps {
   onToggleStackNoteMark: (noteId: string, mark: MarginMarkKind) => void;
 }
 
-type FolioSection = 'notes' | 'copy';
+type FolioSection = 'notes' | 'copy' | 'about';
 
 export function BookFolioTray({
   isOpen,
@@ -77,7 +77,6 @@ export function BookFolioTray({
   onClose,
   onPinNote,
   onEditBook,
-  onOpenBookInfo,
   onManageShelves,
   onStartOrResume,
   onStartReread,
@@ -102,6 +101,9 @@ export function BookFolioTray({
   const [editText, setEditText] = useState('');
   const [editingClosing, setEditingClosing] = useState(false);
   const [closingDraft, setClosingDraft] = useState('');
+  const [metadata, setMetadata] = useState<BookMetadata | null>(null);
+  const [loadingMeta, setLoadingMeta] = useState(false);
+  const [metaOffline, setMetaOffline] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -112,8 +114,45 @@ export function BookFolioTray({
       setEditingPinId(null);
       setEditingClosing(false);
       setClosingDraft(book?.finalImpression ?? '');
+      setMetadata(null);
+      setMetaOffline(false);
+      setLoadingMeta(false);
     }
   }, [isOpen, book?.id, book?.finalImpression]);
+
+  // Lazily fetch cached Open Library synopsis & metadata when viewing the About tab
+  useEffect(() => {
+    if (!isOpen || !book || section !== 'about') return;
+    const controller = new AbortController();
+    setLoadingMeta(true);
+    setMetaOffline(false);
+
+    fetchBookMetadata(
+      {
+        workKey: book.workKey,
+        title: book.title,
+        author: book.author,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setMetadata(res);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMetaOffline(true);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingMeta(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isOpen, section, book?.id, book?.workKey, book?.title, book?.author]);
 
   const bookPins = useMemo(() => {
     if (!book) return [];
@@ -275,9 +314,9 @@ export function BookFolioTray({
           <button
             type="button"
             className="folio-cover-btn"
-            onClick={() => onOpenBookInfo(book.id)}
-            aria-label={`View book info for ${book.title}`}
-            title="Book info"
+            onClick={() => setSection((cur) => (cur === 'about' ? 'notes' : 'about'))}
+            aria-label={`View book details for ${book.title}`}
+            title="Book details"
           >
             <BookCoverThumb
               title={book.title}
@@ -285,16 +324,21 @@ export function BookFolioTray({
               coverSrc={resolveBookCoverSrc(book)}
               size="lg"
             />
-            <span className="folio-cover-btn__badge" aria-hidden="true">
-              i
-            </span>
           </button>
 
           <div className="folio-hero__info">
             <div className="tbr-item__badges">
-              <span className="copy-badge copy-badge--accent tabular-nums">
-                {statusText}
-              </span>
+              <button
+                type="button"
+                className="copy-badge copy-badge--accent copy-badge--btn tabular-nums"
+                onClick={() => onManageShelves(book.id)}
+                title="Change reading status or tags"
+              >
+                <span>{statusText}</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
               {book.provenance && (
                 <span className="copy-badge">{book.provenance}</span>
               )}
@@ -364,18 +408,18 @@ export function BookFolioTray({
           </button>
         </div>
 
-        {/* Clean Status & Tags row — never displays Paused status as a shelf name */}
+        {/* Clean single-home Status & Tags bar */}
         <button
           type="button"
           className="disclosure-bar"
           onClick={() => onManageShelves(book.id)}
         >
           <span>
-            Tags:{' '}
+            Status &amp; tags:{' '}
             {assignedShelves.length > 0 ? (
               <strong>{assignedShelves.map((s) => s.name).join(', ')}</strong>
             ) : (
-              <span className="field-hint">None yet · add tags</span>
+              <span className="field-hint">Change status or add tags</span>
             )}
           </span>
           <span className="club-bridge-btn__right" style={{ fontSize: '0.74rem' }}>
@@ -440,23 +484,25 @@ export function BookFolioTray({
           </div>
         )}
 
-        {/* Switcher between Your Notes and Borrowed Copy when a Stack copy is on loan */}
-        {loanedCopy ? (
-          <div
-            className="books-segmented"
-            role="tablist"
-            aria-label="Folio sections"
-            style={{ gridTemplateColumns: '1fr 1fr' }}
+        {/* Folio section tabs: Notes | Borrowed Copy (if active) | About */}
+        <div
+          className="books-segmented"
+          role="tablist"
+          aria-label="Folio sections"
+          style={{
+            gridTemplateColumns: loanedCopy ? 'repeat(3, 1fr)' : '1fr 1fr',
+          }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'notes'}
+            className="books-segmented__tab tabular-nums"
+            onClick={() => setSection('notes')}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === 'notes'}
-              className="books-segmented__tab tabular-nums"
-              onClick={() => setSection('notes')}
-            >
-              Your notes ({totalBookPins})
-            </button>
+            Notes ({totalBookPins})
+          </button>
+          {loanedCopy && (
             <button
               type="button"
               role="tab"
@@ -464,11 +510,21 @@ export function BookFolioTray({
               className="books-segmented__tab tabular-nums"
               onClick={() => setSection('copy')}
             >
-              Borrowed copy ({unlockedCopyCount}/{sortedCopyNotes.length})
+              Copy ({unlockedCopyCount}/{sortedCopyNotes.length})
             </button>
-          </div>
-        ) : (
-          surfacedCopy && (
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'about'}
+            className="books-segmented__tab"
+            onClick={() => setSection('about')}
+          >
+            About
+          </button>
+        </div>
+
+        {!loanedCopy && surfacedCopy && section !== 'about' && (
             <div className="stack-offer-card">
               <div className="stack-offer-card__top">
                 <div>
@@ -533,8 +589,7 @@ export function BookFolioTray({
                 ))}
               </div>
             </div>
-          )
-        )}
+          )}
 
         {section === 'notes' && (
           <div className="field-group" style={{ gap: '12px' }}>
@@ -708,6 +763,99 @@ export function BookFolioTray({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {section === 'about' && (
+          <div className="field-group" style={{ gap: '14px' }}>
+            {(metadata?.firstPublishYear ||
+              book.isbn ||
+              metadata?.isbn ||
+              (metadata && metadata.subjects.length > 0)) && (
+              <div className="tbr-item__badges">
+                {metadata?.firstPublishYear && (
+                  <span className="copy-badge tabular-nums">
+                    {metadata.firstPublishYear}
+                  </span>
+                )}
+                {(book.isbn ?? metadata?.isbn) && (
+                  <span className="copy-badge tabular-nums">
+                    ISBN {book.isbn ?? metadata?.isbn}
+                  </span>
+                )}
+                {metadata?.subjects.map((subj) => (
+                  <span key={subj} className="copy-badge">
+                    {subj}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="field-group">
+              <span className="field-label">Synopsis</span>
+              {loadingMeta ? (
+                <p className="field-hint">Loading book details…</p>
+              ) : metaOffline ? (
+                <p className="field-hint">
+                  Book synopsis isn’t available offline yet.
+                </p>
+              ) : metadata?.description ? (
+                <p className="catalog-info-desc">{metadata.description}</p>
+              ) : (
+                <p className="field-hint">
+                  No synopsis found in the catalog for this edition.
+                </p>
+              )}
+            </div>
+
+            <div className="folio-sessions">
+              <span className="field-label">Reading record</span>
+              <div className="folio-sessions__list tabular-nums">
+                {book.status !== 'tbr' && (
+                  <div className="folio-sessions__row">
+                    <span>Started</span>
+                    <span className="field-hint">
+                      {formatReadingDate(book.startedAt)}
+                    </span>
+                  </div>
+                )}
+                {book.status === 'paused' && book.pausedAt && (
+                  <div className="folio-sessions__row">
+                    <span>Paused</span>
+                    <span className="field-hint">
+                      {formatReadingDate(book.pausedAt)}
+                    </span>
+                  </div>
+                )}
+                {book.status === 'finished' && book.finishedAt && (
+                  <div className="folio-sessions__row">
+                    <span>Finished</span>
+                    <span className="field-hint">
+                      {formatReadingDate(book.finishedAt)}
+                    </span>
+                  </div>
+                )}
+                {book.status === 'dnf' && book.dnfAt && (
+                  <div className="folio-sessions__row">
+                    <span>Set aside</span>
+                    <span className="field-hint">
+                      {formatReadingDate(book.dnfAt)}
+                    </span>
+                  </div>
+                )}
+                {completedReadCount > 1 && (
+                  <div className="folio-sessions__row">
+                    <span>Times read</span>
+                    <span className="field-hint">{completedReadCount}×</span>
+                  </div>
+                )}
+                {book.status === 'tbr' && (book.readHistory?.length ?? 0) === 0 && (
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Not started yet.
+                  </p>
+                )}
+              </div>
+            </div>
 
             {book.readHistory && book.readHistory.length > 0 && (
               <div className="folio-sessions">

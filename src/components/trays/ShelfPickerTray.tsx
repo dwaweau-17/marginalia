@@ -52,18 +52,28 @@ export function ShelfPickerTray({
   }, [isOpen, initialStatus, initialShelfIds]);
 
   const statusChoices = useMemo(() => {
-    if (initialStatus === 'paused') {
+    if (
+      mode === 'edit' &&
+      (initialStatus === 'reading' || initialStatus === 'paused')
+    ) {
       return [
+        { status: 'reading' as BookStatus, label: 'Reading', sub: 'Currently active' },
         {
           status: 'paused' as BookStatus,
           label: 'Paused',
           sub: 'Shown in Up Next with your progress saved',
         },
-        ...CORE_STATUSES,
+        { status: 'tbr' as BookStatus, label: 'Up Next', sub: 'Save to read later' },
+        { status: 'finished' as BookStatus, label: 'Finished', sub: 'Completed books' },
+        {
+          status: 'dnf' as BookStatus,
+          label: 'Did Not Finish',
+          sub: 'Set aside without losing notes',
+        },
       ];
     }
     return CORE_STATUSES;
-  }, [initialStatus]);
+  }, [mode, initialStatus]);
 
   const filteredCustomShelves = useMemo(() => {
     const q = filter.trim().toLowerCase();

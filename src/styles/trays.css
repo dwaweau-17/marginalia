@@ -786,24 +786,16 @@
   transform: scale(0.97);
 }
 
-.folio-cover-btn__badge {
-  position: absolute;
-  right: 5px;
-  bottom: 5px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background-color: rgba(20, 24, 30, 0.72);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 0.68rem;
-  font-weight: 600;
-  line-height: 1;
+.copy-badge--btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: opacity 140ms ease, transform 120ms ease;
+}
+
+.copy-badge--btn:active {
+  transform: scale(0.97);
 }
 
 .folio-hero__info {
@@ -1481,49 +1473,37 @@
   color: var(--ink-secondary);
 }
 
-/* Edit Book separated status actions & safe trash confirm */
-.edit-status-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-hairline);
-}
-
-.edit-status-actions .tray-outline-btn {
-  flex: 1 1 auto;
-  min-width: 96px;
-}
-
+/* Quiet full-width Remove link separated cleanly below Save */
 .edit-danger-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding-top: 4px;
+  justify-content: center;
+  padding-top: 12px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-hairline);
 }
 
-.tray-danger-icon-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid #C53030;
-  background-color: rgba(197, 48, 48, 0.1);
+.tray-danger-link {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
   color: #B91C1C;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-align: center;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-[data-theme='dark'] .tray-danger-icon-btn {
-  border-color: #EF5350;
-  background-color: rgba(239, 83, 80, 0.16);
-  color: #FCA5A5;
+[data-theme='dark'] .tray-danger-link {
+  color: #F87171;
 }
 
-.tray-danger-icon-btn:hover {
-  background-color: #C53030;
-  color: #FFFFFF;
+.tray-danger-link:hover {
+  background-color: rgba(197, 48, 48, 0.08);
+}
+
+[data-theme='dark'] .tray-danger-link:hover {
+  background-color: rgba(239, 83, 80, 0.12);
 }
 
 .edit-danger-confirm {

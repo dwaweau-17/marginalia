@@ -19,9 +19,6 @@ interface EditBookTrayProps {
   noteCount?: number;
   onClose: () => void;
   onSave: (bookId: string, payload: EditBookInput) => void;
-  onMarkFinished: (bookId: string) => void;
-  onPause: (bookId: string) => void;
-  onMarkDnf: (bookId: string) => void;
   onDelete: (bookId: string) => void;
 }
 
@@ -40,9 +37,6 @@ export function EditBookTray({
   noteCount = 0,
   onClose,
   onSave,
-  onMarkFinished,
-  onPause,
-  onMarkDnf,
   onDelete,
 }: EditBookTrayProps) {
   const [format, setFormat] = useState<BookFormat>('pages');
@@ -575,43 +569,7 @@ export function EditBookTray({
           Save changes
         </button>
 
-        {/* Clean status actions separated from destructive remove */}
-        {book.status !== 'finished' && (
-          <div className="edit-status-actions">
-            <button
-              type="button"
-              className="tray-outline-btn"
-              onClick={() => onMarkFinished(book.id)}
-            >
-              Mark finished
-            </button>
-            {book.status === 'reading' && (
-              <button
-                type="button"
-                className="tray-outline-btn"
-                onClick={() => {
-                  onPause(book.id);
-                  onClose();
-                }}
-              >
-                {book.provenance === 'Library Loan' ? 'Pause loan' : 'Pause'}
-              </button>
-            )}
-            {book.status !== 'dnf' && (
-              <button
-                type="button"
-                className="tray-outline-btn"
-                onClick={() => {
-                  onMarkDnf(book.id);
-                  onClose();
-                }}
-              >
-                Did not finish
-              </button>
-            )}
-          </div>
-        )}
-
+        {/* Quiet full-width destructive link separated cleanly from Save */}
         <div className="edit-danger-footer">
           {confirmingRemove ? (
             <div className="edit-danger-confirm" role="alert">
@@ -646,16 +604,10 @@ export function EditBookTray({
           ) : (
             <button
               type="button"
-              className="tray-danger-icon-btn"
+              className="tray-danger-link"
               onClick={() => setConfirmingRemove(true)}
-              aria-label={`Remove ${book.title}`}
-              title="Remove book"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M8 6V4h8v2" />
-                <path d="M19 6l-1 14H6L5 6" />
-              </svg>
+              Remove from library
             </button>
           )}
         </div>

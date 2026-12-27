@@ -17,7 +17,6 @@ interface BookHeroCardProps {
   enterDirection: 'next' | 'prev' | null;
   onSwipePrev: () => void;
   onSwipeNext: () => void;
-  onEdit: () => void;
   onOpenFolio?: () => void;
 }
 
@@ -28,7 +27,6 @@ export function BookHeroCard({
   enterDirection,
   onSwipePrev,
   onSwipeNext,
-  onEdit,
   onOpenFolio,
 }: BookHeroCardProps) {
   const [dragOffsetX, setDragOffsetX] = useState(0);
@@ -198,28 +196,11 @@ export function BookHeroCard({
               <div aria-hidden="true" />
             )}
 
-            <div className="book-hero__footer">
-              {stampLabel ? (
+            {stampLabel && (
+              <div className="book-hero__footer">
                 <span className="provenance-stamp">{stampLabel}</span>
-              ) : (
-                <span aria-hidden="true" />
-              )}
-              <button
-                type="button"
-                className="book-hero__edit-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit();
-                }}
-                aria-label={`Edit ${book.title}`}
-                title="Edit book"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                </svg>
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </article>
       </div>

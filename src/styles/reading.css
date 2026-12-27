@@ -286,30 +286,8 @@
   z-index: 2;
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
-}
-
-.book-hero__edit-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.85);
-  background-color: rgba(0, 0, 0, 0.24);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  flex-shrink: 0;
-  transition: background-color 150ms ease, transform 140ms ease;
-}
-
-.book-hero__edit-btn:hover {
-  background-color: rgba(0, 0, 0, 0.42);
-}
-
-.book-hero__edit-btn:active {
-  transform: scale(0.92);
 }
 
 .provenance-stamp {

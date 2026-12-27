@@ -22,7 +22,6 @@ import { AddBookTray } from './components/trays/AddBookTray';
 import { EditBookTray } from './components/trays/EditBookTray';
 import { CreateClubTray } from './components/trays/CreateClubTray';
 import { BookFolioTray } from './components/trays/BookFolioTray';
-import { BookInfoTray } from './components/trays/BookInfoTray';
 import { AllNotesTray } from './components/trays/AllNotesTray';
 import { FinishBookTray } from './components/trays/FinishBookTray';
 import { CatalogBookInfoTray } from './components/trays/CatalogBookInfoTray';
@@ -38,7 +37,6 @@ type ActiveTray =
   | 'edit-book'
   | 'create-club'
   | 'folio'
-  | 'book-info'
   | 'all-notes'
   | 'finish-book'
   | 'catalog-info'
@@ -74,11 +72,9 @@ export default function App() {
     addBook,
     editBook,
     verifyBookLength,
-    markBookFinished,
     startRereadBook,
     updateBookShelves,
     updateFinalImpression,
-    markBookDnf,
     deleteBook,
     pauseBook,
     startOrResumeBook,
@@ -182,14 +178,6 @@ export default function App() {
     (bookId: string) => {
       setTargetBookId(bookId);
       openTray('folio');
-    },
-    [openTray]
-  );
-
-  const openEditForBook = useCallback(
-    (bookId: string) => {
-      setTargetBookId(bookId);
-      openTray('edit-book');
     },
     [openTray]
   );
@@ -561,7 +549,6 @@ export default function App() {
                   );
                 }
               }}
-              onOpenEditBook={() => activeBook && openEditForBook(activeBook.id)}
               onOpenBookFolio={openBookFolio}
               onOpenClubs={() => navigateRoom('clubs')}
               onOpenLogSession={() => openTray('log')}
@@ -789,9 +776,22 @@ export default function App() {
               );
               dismissAllTrays();
             } else if (shelfPickerCtx?.kind === 'book') {
+              const target = state.books.find((b) => b.id === shelfPickerCtx.bookId);
+              const wasFinished = target?.status === 'finished';
               updateBookShelves(shelfPickerCtx.bookId, status, shelfIds);
-              closeTray();
-              showToast('Updated status & tags');
+              if (!wasFinished && status === 'finished') {
+                setFinishedBookId(shelfPickerCtx.bookId);
+                openTray('finish-book');
+              } else {
+                closeTray();
+                if (target && status === 'paused' && target.status !== 'paused') {
+                  showToast(
+                    `Paused “${target.title}” at ${formatPosition(target, target.currentPage)}`
+                  );
+                } else {
+                  showToast('Updated status & tags');
+                }
+              }
             }
           }}
         />
@@ -844,27 +844,6 @@ export default function App() {
             editBook(bookId, payload);
             showToast('Changes saved');
           }}
-          onMarkFinished={(bookId) => {
-            markBookFinished(bookId);
-            setFinishedBookId(bookId);
-            openTray('finish-book');
-          }}
-          onPause={(bookId) => {
-            const target = state.books.find((b) => b.id === bookId);
-            pauseBook(bookId);
-            if (target) {
-              showToast(
-                `Paused “${target.title}” at ${formatPosition(target, target.currentPage)}`
-              );
-            }
-          }}
-          onMarkDnf={(bookId) => {
-            const target = state.books.find((b) => b.id === bookId);
-            markBookDnf(bookId);
-            if (target) {
-              showToast(`Moved “${target.title}” to DNF`);
-            }
-          }}
           onDelete={(bookId) => {
             const target = state.books.find((b) => b.id === bookId);
             deleteBook(bookId);
@@ -872,16 +851,6 @@ export default function App() {
             if (target) {
               showToast(`Removed “${target.title}”`);
             }
-          }}
-        />
-
-        <BookInfoTray
-          isOpen={activeTray === 'book-info'}
-          book={focusedBook}
-          onClose={closeTray}
-          onEditBook={(bookId) => {
-            setTargetBookId(bookId);
-            openTray('edit-book', { pushCurrent: true });
           }}
         />
 
@@ -905,10 +874,6 @@ export default function App() {
           onEditBook={(bookId) => {
             setTargetBookId(bookId);
             openTray('edit-book', { pushCurrent: true });
-          }}
-          onOpenBookInfo={(bookId) => {
-            setTargetBookId(bookId);
-            openTray('book-info', { pushCurrent: true });
           }}
           onManageShelves={(bookId) => {
             setShelfPickerCtx({ kind: 'book', bookId });
