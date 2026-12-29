@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type TouchEvent,
 } from 'react';
@@ -16,7 +17,9 @@ interface BaseTrayProps {
   children: ReactNode;
 }
 
-const CLOSE_MS = 220;
+type TrayPhase = 'closed' | 'entering' | 'open' | 'closing';
+
+const CLOSE_MS = 210;
 
 export function BaseTray({
   isOpen,
@@ -26,32 +29,51 @@ export function BaseTray({
   onClose,
   children,
 }: BaseTrayProps) {
-  const [rendered, setRendered] = useState(isOpen);
-  const [isClosing, setIsClosing] = useState(false);
+  const [phase, setPhase] = useState<TrayPhase>(isOpen ? 'open' : 'closed');
   const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const startYRef = useRef<number | null>(null);
 
   // Global left-edge swipe dismisses active tray
   useEdgeSwipeDismiss(isOpen, onClose);
 
-  // Manage smooth slide-up mount and slide-down unmount
+  // Drive entering -> open -> closing -> closed without conflicting @keyframes
   useEffect(() => {
     if (isOpen) {
-      setRendered(true);
-      setIsClosing(false);
       setDragY(0);
+      setIsDragging(false);
+      setPhase((cur) => (cur === 'open' ? 'open' : 'entering'));
       return;
     }
-    if (rendered) {
-      setIsClosing(true);
-      const timer = window.setTimeout(() => {
-        setRendered(false);
-        setIsClosing(false);
-        setDragY(0);
-      }, CLOSE_MS);
-      return () => window.clearTimeout(timer);
-    }
-  }, [isOpen, rendered]);
+
+    setIsDragging(false);
+    setPhase((cur) => (cur === 'closed' ? 'closed' : 'closing'));
+  }, [isOpen]);
+
+  // Paint initial offscreen frame first, then transition smoothly up to 0
+  useEffect(() => {
+    if (phase !== 'entering') return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setPhase('open');
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [phase]);
+
+  // Unmount cleanly once the slide-down transition finishes
+  useEffect(() => {
+    if (phase !== 'closing') return;
+    const timer = window.setTimeout(() => {
+      setPhase('closed');
+      setDragY(0);
+    }, CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
 
   // Escape key dismissal
   useEffect(() => {
@@ -63,42 +85,63 @@ export function BaseTray({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!rendered) return null;
+  if (phase === 'closed') return null;
+
+  const isClosing = phase === 'closing';
+  const isEntering = phase === 'entering';
 
   const handleTouchStart = (e: TouchEvent) => {
     if (e.touches.length !== 1 || isClosing) return;
     startYRef.current = e.touches[0].clientY;
+    setIsDragging(true);
   };
 
   const handleTouchMove = (e: TouchEvent) => {
     if (startYRef.current === null || e.touches.length !== 1 || isClosing) return;
     const delta = e.touches[0].clientY - startYRef.current;
-    if (delta > 0) {
-      setDragY(delta);
-    }
+    setDragY(delta > 0 ? delta : 0);
   };
 
   const handleTouchEnd = () => {
+    if (startYRef.current === null) return;
+    startYRef.current = null;
+    setIsDragging(false);
+
     if (dragY > 72) {
+      // Transition straight from the painted dragY -> 100% with zero intermediate frame at 0
+      setPhase('closing');
       onClose();
     } else {
       setDragY(0);
     }
-    startYRef.current = null;
   };
 
-  const sheetStyle =
-    !isClosing && dragY > 0
+  const backdropStyle: CSSProperties = isDragging
+    ? {
+        opacity: Math.max(0.15, 1 - dragY / 360),
+        transition: 'none',
+      }
+    : {};
+
+  const sheetStyle: CSSProperties = isDragging
+    ? {
+        transform: `translate3d(0, ${dragY}px, 0)`,
+        transition: 'none',
+      }
+    : isEntering || isClosing
       ? {
-          transform: `translate3d(0, ${dragY}px, 0)`,
-          animation: 'none',
-          transition: 'none',
+          transform: 'translate3d(0, 100%, 0)',
         }
-      : undefined;
+      : {
+          transform: 'translate3d(0, 0, 0)',
+        };
 
   return (
     <div
-      className={`tray-backdrop ${isClosing ? 'tray-backdrop--closing' : ''}`}
+      className={`tray-backdrop ${
+        isEntering || isClosing ? 'tray-backdrop--hidden' : ''
+      } ${isClosing ? 'tray-backdrop--closing' : ''}`}
+      style={backdropStyle}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -107,7 +150,9 @@ export function BaseTray({
       }}
     >
       <div
-        className={`tray-sheet ${isClosing ? 'tray-sheet--closing' : ''}`}
+        className={`tray-sheet ${isEntering ? 'tray-sheet--entering' : ''} ${
+          isClosing ? 'tray-sheet--closing' : ''
+        }`}
         style={sheetStyle}
       >
         <div
@@ -115,6 +160,7 @@ export function BaseTray({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
         >
           <span className="tray-handle" aria-hidden="true" />
         </div>
@@ -124,6 +170,7 @@ export function BaseTray({
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
         >
           <div className="tray-header__titles">
             <h2 className="tray-header__title">{title}</h2>
