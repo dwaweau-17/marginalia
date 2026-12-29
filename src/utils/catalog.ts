@@ -188,16 +188,13 @@ export function normalizeWorkDetails(raw: unknown): WorkDetails {
     description = ((obj.description as { value: string }).value).trim();
   }
 
-  // Strip noisy Open Library markdown reference footers if present
+  // Strip noisy Open Library markdown reference footers if present (preserve full synopsis)
   if (description) {
     description = description
       .replace(/\r\n/g, '\n')
       .replace(/\s*\(\[source\][^)]*\)/gi, '')
       .replace(/----------[\s\S]*$/m, '')
       .trim();
-    if (description.length > 420) {
-      description = `${description.slice(0, 417).trimEnd()}…`;
-    }
   }
 
   const subjects = Array.isArray(obj.subjects)

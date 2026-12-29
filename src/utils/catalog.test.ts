@@ -95,6 +95,10 @@ describe('Open Library catalog normalization', () => {
     });
     expect(details.description).toBe('A quiet house of infinite halls.');
     expect(details.subjects).toEqual(['Fantasy', 'Labyrinths', 'Memory', 'Journals']);
+
+    // Long synopses are preserved without silent 420-char truncation
+    const longDesc = 'A '.repeat(300).trim();
+    expect(normalizeWorkDetails({ description: longDesc }).description).toBe(longDesc);
   });
 
   it('handles null or malformed API responses without throwing', () => {

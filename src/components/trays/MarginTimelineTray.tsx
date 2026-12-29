@@ -20,6 +20,7 @@ import {
   isNoteUnlocked,
   splitMinutes,
 } from '../../utils/pacing';
+import { NoteProgressTrack } from '../common/NoteProgressTrack';
 import { BaseTray } from './BaseTray';
 import { ClearableInput } from './ClearableField';
 import { NoteComposer } from './NoteComposer';
@@ -372,6 +373,25 @@ export function MarginTimelineTray({
             <span>Pin</span>
           </button>
         </div>
+
+        {/* Shared horizontal minimap bridging Reading progress bar -> vertical spine */}
+        {visibleItems.length > 0 && (
+          <NoteProgressTrack
+            percent={userPercent}
+            markers={visibleItems.map((item) => ({
+              id: item.id,
+              percent: item.percent,
+              kind: item.kind,
+              label: `${item.readerName} · ${item.anchorLabel}`,
+            }))}
+            onSelectMarker={(markerId) => {
+              setFocusedId(markerId);
+              document
+                .getElementById(`timeline-node-${markerId}`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
+          />
+        )}
 
         {/* Quiet borrowed-copy strip when viewing borrowed notes */}
         {loanedCopy && activeLoan && (filter === 'all' || filter === 'borrowed') && (

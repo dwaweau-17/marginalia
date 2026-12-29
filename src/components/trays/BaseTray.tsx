@@ -16,6 +16,8 @@ interface BaseTrayProps {
   children: ReactNode;
 }
 
+const CLOSE_MS = 220;
+
 export function BaseTray({
   isOpen,
   title,
@@ -24,11 +26,32 @@ export function BaseTray({
   onClose,
   children,
 }: BaseTrayProps) {
+  const [rendered, setRendered] = useState(isOpen);
+  const [isClosing, setIsClosing] = useState(false);
   const [dragY, setDragY] = useState(0);
   const startYRef = useRef<number | null>(null);
 
   // Global left-edge swipe dismisses active tray
   useEdgeSwipeDismiss(isOpen, onClose);
+
+  // Manage smooth slide-up mount and slide-down unmount
+  useEffect(() => {
+    if (isOpen) {
+      setRendered(true);
+      setIsClosing(false);
+      setDragY(0);
+      return;
+    }
+    if (rendered) {
+      setIsClosing(true);
+      const timer = window.setTimeout(() => {
+        setRendered(false);
+        setIsClosing(false);
+        setDragY(0);
+      }, CLOSE_MS);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isOpen, rendered]);
 
   // Escape key dismissal
   useEffect(() => {
@@ -40,19 +63,15 @@ export function BaseTray({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  useEffect(() => {
-    if (!isOpen) setDragY(0);
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  if (!rendered) return null;
 
   const handleTouchStart = (e: TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || isClosing) return;
     startYRef.current = e.touches[0].clientY;
   };
 
   const handleTouchMove = (e: TouchEvent) => {
-    if (startYRef.current === null || e.touches.length !== 1) return;
+    if (startYRef.current === null || e.touches.length !== 1 || isClosing) return;
     const delta = e.touches[0].clientY - startYRef.current;
     if (delta > 0) {
       setDragY(delta);
@@ -62,24 +81,34 @@ export function BaseTray({
   const handleTouchEnd = () => {
     if (dragY > 72) {
       onClose();
+    } else {
+      setDragY(0);
     }
-    setDragY(0);
     startYRef.current = null;
   };
 
+  const sheetStyle =
+    !isClosing && dragY > 0
+      ? {
+          transform: `translate3d(0, ${dragY}px, 0)`,
+          animation: 'none',
+          transition: 'none',
+        }
+      : undefined;
+
   return (
     <div
-      className="tray-backdrop"
+      className={`tray-backdrop ${isClosing ? 'tray-backdrop--closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isClosing) onClose();
       }}
     >
       <div
-        className="tray-sheet"
-        style={dragY > 0 ? { transform: `translate3d(0, ${dragY}px, 0)` } : undefined}
+        className={`tray-sheet ${isClosing ? 'tray-sheet--closing' : ''}`}
+        style={sheetStyle}
       >
         <div
           className="tray-handle-area"

@@ -12,7 +12,7 @@ import {
   formatDistanceToPercent,
   isNoteUnlocked,
 } from '../../utils/pacing';
-import { BookHeroCard } from './BookHeroCard';
+import { BookHeroCard, type ReadingStamp } from './BookHeroCard';
 import { ProgressTrack, type ProgressTrackMarker } from './ProgressTrack';
 import { LibraryDueSlip } from './LibraryDueSlip';
 
@@ -111,9 +111,11 @@ export function ReadingRoom({
     })),
   ].sort((a, b) => a.percent - b.percent);
 
-  const unreadSharedCount = sharedNotes.filter(
+  const unreadShared = sharedNotes.filter(
     (n) => isNoteUnlocked(n.percent, pacing.percent) && !seenSet.has(n.id)
-  ).length;
+  );
+  const unreadBorrowed = unreadShared.some((n) => n.source === 'borrowed');
+  const unreadClub = unreadShared.some((n) => n.source === 'club');
 
   const nextLockedShared = sharedNotes.find(
     (n) => !isNoteUnlocked(n.percent, pacing.percent)
@@ -141,6 +143,39 @@ export function ReadingRoom({
       };
     }),
   ];
+
+  // Universal side-margin icon stamps (off the cover, consistent meaning app-wide)
+  const marginStamps: ReadingStamp[] = [];
+  if (activeBook.provenance === 'Library Loan') {
+    marginStamps.push({
+      id: 'library',
+      label: 'Library loan',
+      onClick: () => {
+        const slip = document.getElementById('reading-dates-slip');
+        if (slip) {
+          slip.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          onOpenBookFolio(activeBook.id);
+        }
+      },
+    });
+  }
+  if (loanedCopy) {
+    marginStamps.push({
+      id: 'borrowed',
+      label: `Borrowed copy · ${loanedCopy.readerLabel}`,
+      hasAlert: unreadBorrowed,
+      onClick: () => onOpenMarginTimeline(activeBook.id),
+    });
+  }
+  if (matchingClub) {
+    marginStamps.push({
+      id: 'club',
+      label: `Club · ${matchingClub.name}`,
+      hasAlert: unreadClub,
+      onClick: () => onOpenMarginTimeline(activeBook.id),
+    });
+  }
 
   const goPrev = () => {
     if (readingBooks.length < 2) return;
@@ -172,7 +207,7 @@ export function ReadingRoom({
             percent={pacing.percent}
             canSwipe={readingBooks.length > 1}
             enterDirection={enterDirection}
-            borrowedBy={loanedCopy?.readerLabel}
+            stamps={marginStamps}
             onSwipePrev={goPrev}
             onSwipeNext={goNext}
             onOpenFolio={() => onOpenBookFolio(activeBook.id)}
@@ -248,7 +283,9 @@ export function ReadingRoom({
         book={activeBook}
         percent={pacing.percent}
         markers={progressMarkers}
-        unreadCount={unreadSharedCount}
+        unreadCount={unreadShared.length}
+        firstUnreadPercent={unreadShared[0]?.percent ?? null}
+        nextLockedPercent={nextLockedShared?.percent ?? null}
         nextUnlockDistance={nextUnlockDistance}
         onOpenTimeline={() => onOpenMarginTimeline(activeBook.id)}
       />

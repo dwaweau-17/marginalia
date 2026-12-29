@@ -10,7 +10,12 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  animation: trayBackdropIn 200ms ease-out forwards;
+  animation: trayBackdropIn 220ms ease-out forwards;
+}
+
+.tray-backdrop--closing {
+  pointer-events: none;
+  animation: trayBackdropOut 220ms ease-in forwards;
 }
 
 @keyframes trayBackdropIn {
@@ -19,6 +24,15 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes trayBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -33,18 +47,30 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: traySlideUp 260ms var(--ease-page) forwards;
+  will-change: transform;
+  animation: traySlideUp 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.tray-sheet--closing {
+  animation: traySlideDown 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes traySlideUp {
   from {
-    transform: translate3d(0, 32px, 0);
-    opacity: 0.4;
+    transform: translate3d(0, 100%, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
-    opacity: 1;
+  }
+}
+
+@keyframes traySlideDown {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 100%, 0);
   }
 }
 
@@ -1980,4 +2006,11 @@
   font-size: 0.74rem;
   font-weight: 500;
   color: var(--ink-secondary);
+}
+
+.catalog-info-desc--clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

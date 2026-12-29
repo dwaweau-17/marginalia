@@ -9,6 +9,14 @@
 
 ---
 
+## Working Agreement: Assistant Scope Gatekeeper (IMPORTANT for Every Chat)
+- The user naturally shares ideas, friction, and sparks continuously while using the app. **Never expect them to hold feedback back — instead, ALWAYS act as an active scope gatekeeper:**
+  1. **Capture everything:** Log every future idea into the Parking Lot / roadmap so nothing is ever lost.
+  2. **Triage & actively push back:** Sort every batch of feedback honestly into **Build Now** (real bugs or daily friction in the current stage) vs. **Park for Later** (animations, visual polish, or Stage 2/3 features). Explicitly recommend waiting on parked items so we don't spin endlessly in one stage.
+  3. **Respect stage freezes:** Once a stage's core loop is solid, nudge toward dogfooding or advancing to the next stage instead of endless tweaking.
+
+---
+
 ## Locked Product, Tone & Accessibility Guardrails
 - **Tone & Copy:** Casual, plain, and invisible—text should melt into the background without sounding formal, corny, or self-advertising.
   - Use **Light mode / Dark mode** (not themed room names).

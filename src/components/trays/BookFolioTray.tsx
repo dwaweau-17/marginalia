@@ -81,6 +81,7 @@ export function BookFolioTray({
   const [metadata, setMetadata] = useState<BookMetadata | null>(null);
   const [loadingMeta, setLoadingMeta] = useState(false);
   const [metaOffline, setMetaOffline] = useState(false);
+  const [expandAbout, setExpandAbout] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !book) return;
@@ -89,6 +90,7 @@ export function BookFolioTray({
     setClosingDraft(book.finalImpression ?? '');
     setMetadata(null);
     setMetaOffline(false);
+    setExpandAbout(false);
 
     const controller = new AbortController();
     setLoadingMeta(true);
@@ -532,7 +534,27 @@ export function BookFolioTray({
               Book synopsis isn’t available offline yet.
             </p>
           ) : metadata?.description ? (
-            <p className="catalog-info-desc">{metadata.description}</p>
+            <div className="field-group" style={{ gap: '4px' }}>
+              <p
+                className={`catalog-info-desc ${
+                  !expandAbout && metadata.description.length > 260
+                    ? 'catalog-info-desc--clamped'
+                    : ''
+                }`}
+              >
+                {metadata.description}
+              </p>
+              {metadata.description.length > 260 && (
+                <button
+                  type="button"
+                  className="pin-card-action"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setExpandAbout((v) => !v)}
+                >
+                  {expandAbout ? 'Show less' : 'Read more'}
+                </button>
+              )}
+            </div>
           ) : (
             <p className="field-hint" style={{ margin: 0 }}>
               No catalog synopsis found for this edition.

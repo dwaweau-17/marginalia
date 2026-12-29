@@ -14,6 +14,8 @@ interface ProgressTrackProps {
   percent: number;
   markers?: ProgressTrackMarker[];
   unreadCount?: number;
+  firstUnreadPercent?: number | null;
+  nextLockedPercent?: number | null;
   nextUnlockDistance?: string | null;
   onOpenTimeline?: () => void;
 }
@@ -25,6 +27,8 @@ export function ProgressTrack({
   percent,
   markers = [],
   unreadCount = 0,
+  firstUnreadPercent = null,
+  nextLockedPercent = null,
   nextUnlockDistance = null,
   onOpenTimeline,
 }: ProgressTrackProps) {
@@ -72,6 +76,14 @@ export function ProgressTrack({
     );
 
   const unlockedTotal = markers.filter((m) => !m.locked).length;
+
+  // Show at most ONE focal symbol on the bar so heavy libraries (50+ notes) never pile up
+  const focalSymbol =
+    unreadCount > 0 && firstUnreadPercent !== null
+      ? { kind: 'new' as const, percent: firstUnreadPercent }
+      : nextLockedPercent !== null
+        ? { kind: 'next-lock' as const, percent: nextLockedPercent }
+        : null;
 
   const ariaLabel =
     format === 'audio'
@@ -128,44 +140,52 @@ export function ProgressTrack({
               );
             })}
           </div>
+          {/* Ultra-thin hairline note ticks — stays clean at 5 notes or 150 notes */}
+          {markers.length > 0 && (
+            <div className="progress-track__ticks" aria-hidden="true">
+              {markers.map((m) => {
+                const left = Math.max(1.5, Math.min(98.5, m.percent));
+                const tickClass = m.locked
+                  ? 'progress-tick--locked'
+                  : m.source === 'own'
+                    ? 'progress-tick--own'
+                    : 'progress-tick--shared';
+                return (
+                  <span
+                    key={m.id}
+                    className={`progress-tick ${tickClass}`}
+                    style={{ left: `${left}%` }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {markers.length > 0 && (
-          <div className="progress-track__symbols" aria-hidden="true">
-            {markers.map((m) => {
-              const left = Math.max(3, Math.min(97, m.percent));
-              const stateClass = m.locked
-                ? 'progress-symbol--locked'
-                : m.isNew
-                  ? 'progress-symbol--new'
-                  : m.source === 'own'
-                    ? 'progress-symbol--own'
-                    : 'progress-symbol--shared';
-
-              return (
-                <span
-                  key={m.id}
-                  className={`progress-symbol ${stateClass}`}
-                  style={{ left: `${left}%` }}
-                >
-                  {m.locked ? (
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="4" y="11" width="16" height="10" rx="2" />
-                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                    </svg>
-                  ) : m.source === 'own' ? (
-                    <svg width="8" height="9" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M5 3h14v18l-7-4.5L5 21V3Z" />
-                    </svg>
-                  ) : (
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4V5Z" />
-                    </svg>
-                  )}
-                </span>
-              );
-            })}
-          </div>
+        {/* Single focal marker: either first unread unlock OR nearest upcoming lock */}
+        {focalSymbol && (
+          <span
+            className={`progress-focal ${
+              focalSymbol.kind === 'new'
+                ? 'progress-focal--new'
+                : 'progress-focal--lock'
+            }`}
+            style={{
+              left: `${Math.max(3, Math.min(97, focalSymbol.percent))}%`,
+            }}
+            aria-hidden="true"
+          >
+            {focalSymbol.kind === 'new' ? (
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4V5Z" />
+              </svg>
+            ) : (
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="11" width="16" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+            )}
+          </span>
         )}
       </div>
 

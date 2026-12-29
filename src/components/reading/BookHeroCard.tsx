@@ -7,18 +7,54 @@ import {
   type TouchEvent,
 } from 'react';
 import type { Book } from '../../types/marginalia';
-import { isAudioBook } from '../../utils/pacing';
 import { resolveBookCoverSrc } from '../common/BookCoverThumb';
+
+export interface ReadingStamp {
+  id: 'library' | 'borrowed' | 'club';
+  label: string;
+  hasAlert?: boolean;
+  onClick?: () => void;
+}
 
 interface BookHeroCardProps {
   book: Book;
   percent: number;
   canSwipe: boolean;
   enterDirection: 'next' | 'prev' | null;
-  borrowedBy?: string;
+  stamps?: ReadingStamp[];
   onSwipePrev: () => void;
   onSwipeNext: () => void;
   onOpenFolio?: () => void;
+}
+
+function StampIcon({ id }: { id: ReadingStamp['id'] }) {
+  if (id === 'library') {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 10h18" />
+        <path d="M5 10v8M10 10v8M14 10v8M19 10v8" />
+        <path d="M2 18h20" />
+        <path d="M12 4L3 10h18L12 4Z" />
+      </svg>
+    );
+  }
+  if (id === 'borrowed') {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+        <path d="M14 2v6h6" />
+        <path d="M8 13h5M8 17h7" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="9" r="3.5" />
+      <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+      <circle cx="16.5" cy="9.5" r="2.5" />
+      <path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.8" />
+    </svg>
+  );
 }
 
 export function BookHeroCard({
@@ -26,7 +62,7 @@ export function BookHeroCard({
   percent,
   canSwipe,
   enterDirection,
-  borrowedBy,
+  stamps = [],
   onSwipePrev,
   onSwipeNext,
   onOpenFolio,
@@ -45,7 +81,7 @@ export function BookHeroCard({
   const handleArtLoad = (e: SyntheticEvent<HTMLImageElement>) => {
     const { naturalWidth, naturalHeight } = e.currentTarget;
     if (!naturalWidth || !naturalHeight) return;
-    const maxW = 228;
+    const maxW = 224;
     const maxH = 290;
     const scale = Math.min(maxW / naturalWidth, maxH / naturalHeight);
     const width = Math.max(148, Math.min(maxW, Math.round(naturalWidth * scale)));
@@ -54,21 +90,13 @@ export function BookHeroCard({
   };
 
   const showArtCover = Boolean(coverSrc) && !imgFailed;
-  const heroWidth = showArtCover && artDims ? artDims.width : showArtCover ? 194 : 218;
+  const heroWidth = showArtCover && artDims ? artDims.width : showArtCover ? 194 : 212;
   const heroHeight = showArtCover && artDims ? artDims.height : 290;
   const showRibbon = book.currentPage > 0;
   const maxRibbonTravel = Math.max(110, heroHeight - 74);
   const ribbonHeightPx = Math.round(
     46 + (Math.max(0, Math.min(100, percent)) / 100) * maxRibbonTravel
   );
-  const audio = isAudioBook(book);
-  const stampLabel = book.provenance
-    ? audio && book.provenance === 'Library Loan'
-      ? 'Library · Audio'
-      : book.provenance
-    : audio
-      ? 'Audiobook'
-      : null;
 
   const handleTouchStart = (e: TouchEvent) => {
     if (!canSwipe || e.touches.length !== 1) return;
@@ -185,20 +213,6 @@ export function BookHeroCard({
               </>
             )}
 
-            {borrowedBy && (
-              <span
-                className="book-hero__borrowed-badge"
-                title={`Borrowed annotated copy by ${borrowedBy}`}
-                aria-label={`Borrowed copy marked by ${borrowedBy}`}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                </svg>
-                <span>{borrowedBy}</span>
-              </span>
-            )}
-
             {!showArtCover && <div className="book-hero__frame" aria-hidden="true" />}
 
             {!showArtCover ? (
@@ -210,24 +224,35 @@ export function BookHeroCard({
             ) : (
               <div aria-hidden="true" />
             )}
-
-            {stampLabel && (
-              <div className="book-hero__footer">
-                <span className="provenance-stamp">{stampLabel}</span>
-              </div>
-            )}
           </div>
         </article>
+
+        {/* Universal side-margin icon stamps (clean cover, clear meaning at a glance) */}
+        {stamps.length > 0 && (
+          <div className="reading-margin-stamps" aria-label="Book indicators">
+            {stamps.map((stamp) => (
+              <button
+                key={stamp.id}
+                type="button"
+                className={`margin-stamp margin-stamp--${stamp.id}`}
+                onClick={stamp.onClick}
+                aria-label={stamp.label}
+                title={stamp.label}
+              >
+                <StampIcon id={stamp.id} />
+                {stamp.hasAlert && (
+                  <span className="margin-stamp__dot" aria-hidden="true" />
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Fixed-height caption slot so switcher arrows & Log/Pin buttons never jump */}
+      {/* Consistent caption beneath every cover (art or cloth) — zero empty gap */}
       <div className="book-hero-caption">
-        {showArtCover && (
-          <>
-            <h2 className="book-hero-caption__title">{book.title}</h2>
-            <p className="book-hero-caption__author">{book.author}</p>
-          </>
-        )}
+        <h2 className="book-hero-caption__title">{book.title}</h2>
+        <p className="book-hero-caption__author">{book.author}</p>
       </div>
     </div>
   );

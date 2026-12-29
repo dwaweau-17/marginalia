@@ -55,6 +55,7 @@ export function CatalogBookInfoTray({
   const [editions, setEditions] = useState<EditionCoverOption[]>([]);
   const [loadingEditions, setLoadingEditions] = useState(false);
   const [copyIndex, setCopyIndex] = useState(0);
+  const [expandAbout, setExpandAbout] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !catalogBook) return;
@@ -64,6 +65,7 @@ export function CatalogBookInfoTray({
     setDetails(null);
     setEditions([]);
     setCopyIndex(0);
+    setExpandAbout(false);
 
     const controller = new AbortController();
     setLoadingDetails(true);
@@ -192,9 +194,27 @@ export function CatalogBookInfoTray({
           <p className="field-hint">Loading book details…</p>
         ) : (
           details?.description && (
-            <div className="field-group">
+            <div className="field-group" style={{ gap: '4px' }}>
               <span className="field-label">About</span>
-              <p className="catalog-info-desc">{details.description}</p>
+              <p
+                className={`catalog-info-desc ${
+                  !expandAbout && details.description.length > 260
+                    ? 'catalog-info-desc--clamped'
+                    : ''
+                }`}
+              >
+                {details.description}
+              </p>
+              {details.description.length > 260 && (
+                <button
+                  type="button"
+                  className="pin-card-action"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setExpandAbout((v) => !v)}
+                >
+                  {expandAbout ? 'Show less' : 'Read more'}
+                </button>
+              )}
             </div>
           )
         )}
